@@ -5,39 +5,41 @@
 TurboZone is rule-driven, without configurable groups or rule inheritance.
 The Rust config types define the accepted structure. An explicit generator binary produces the
 canonical schema referenced by configs for [editor completion and validation](Schema.md).
-[config.example.d.ts](config.example.d.ts) illustrates the shared configuration types; [config.example.toml](config.example.toml) is a validated example.
+[config.d.ts](config.d.ts) illustrates the shared configuration types; [config.example.toml](config.example.toml) is a validated example.
 
 Each `Rule` contains:
 
-1. A required unique `name`.
-2. An optional authored `description`, preserved verbatim; UI headings use the rule name.
-3. `program` and `window` filters containing authored `Pattern` values.
-4. A `priority` that defaults to zero.
-5. A `move` centering permission that defaults to false (`relocate` in Rust).
-6. A `resize` rule that defaults to false.
+1. A required unique `name`; UI group headings show it.
+2. `program` and `window` filters containing authored `Pattern` values.
+3. A `priority` that defaults to zero.
+4. A `move` centering permission that defaults to false (`relocate` in Rust).
+5. A `resize` option that defaults to false (`ResizeOptions` in Rust).
 
-Rule names are plain strings validated as lowercase TOML-style dotted bare keys:
+Rule names are plain strings validated as lowercase TOML-style dotted bare keys, such as
+`vscode.main`:
 
 ```regex
 ^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$
 ```
 
 Names are not trimmed or normalized. Omitted `rules` means an empty rule list.
-Unknown properties, old `match_*`, `set_position`, and `set_size` keys, and unsupported
-matcher forms are rejected. There are no compatibility aliases.
+Unknown properties, including the removed `description`, old `match_*`, `set_position`, and
+`set_size` keys, and unsupported matcher forms are rejected. There are no compatibility aliases.
 
-`turbozone_engine::config_parser::parse_config()` deserializes the entire document before semantic validation.
-Invalid TOML, top-level structure, or any individual rule rejects the complete configuration;
-partially verified rule sets are never exposed. Successful rules retain declaration order.
-An empty document is a valid configuration with no rules.
+`turbozone_engine::config_parser::parse_config()` rejects the complete document only for invalid
+TOML or top-level structure: an unknown top-level key, or a `rules` value that is not an array.
+Each rule is then deserialized from its own value tree and verified independently. An invalid rule
+is logged as `skipping rules[i] "name": reason` and dropped; valid rules retain declaration order.
+Among valid duplicates the first declaration wins, and a skipped rule never claims its name. An
+empty document, or one whose rules are all invalid, is a valid configuration with no rules.
 
 `parse_config()` returns the same `Config` model used by Serde and schema generation.
 Configured sizes are `euclid::default::Size2D<i32>` values shared directly with runtime
 geometry. Euclid’s Serde support preserves `[width, height]` pairs, and schema overrides
 retain the fixed-array input contract.
-`verify_config(&Config)` can also check deserialized or manually constructed values. It logs the
-first semantic failure and returns `None`, or `Some(())` after every rule passes. Verification
-changes no authored text, resize variants, or rule order. `EngineImpl::new` takes ownership of
+`verify_config(Config) -> Config` applies the same semantic checks to deserialized or manually
+constructed values, returning only valid rules and logging each dropped one by its index.
+Accepted rules keep their authored text and resize variants. `EngineImpl::new` takes ownership of
 verified `Vec<Rule>` values and exposes name-based rule lookup; direct callers must verify first.
 Program lowercase conversion occurs only in matching.
 
@@ -49,11 +51,11 @@ Program lowercase conversion occurs only in matching.
 2. Leave existing config bytes untouched, including comments, schema directives, BOM, and line
    endings. Create a missing file exclusively with only the canonical remote `#:schema` comment.
    Parent directories must already exist. Concurrent creation never authorizes overwriting the file.
-3. Parse and verify transactionally via `turbozone-engine`, log a configuration error at its
-   failing stage, then launch the UI with source-ordered `Rule` values owned directly by
-   `EngineImpl` only after complete validation.
+3. Parse and verify via `turbozone-engine`, logging a document error or each skipped rule, then
+   launch the UI with the valid source-ordered `Rule` values owned directly by `EngineImpl`.
 
-Unreadable config, creation failure, and invalid documents exit nonzero before the UI opens.
+Unreadable config, creation failure, and document-level errors exit nonzero before the UI opens.
+Invalid individual rules only log errors; startup continues without them.
 Startup never generates schemas, and user-authored config is never rewritten automatically.
 
 TurboZone assumes a terminal is available. The Windows binary installs
@@ -71,7 +73,7 @@ failures are always logged. The UI displays current snapshot errors even when lo
 `move = true` enables centering the controllable client area in its monitor's work area.
 False or omission disables centering.
 
-`ResizeRule` is an untagged union:
+`ResizeOptions` is an untagged union:
 
 | Configuration | Primary size | Selector settings | UI |
 | --- | --- | --- | --- |
@@ -81,7 +83,7 @@ False or omission disables centering.
 | `resize.exact = [1440, 900]` | That size | None | Exact resize button only |
 | `resize = { default = [1440, 900], min = [960, 540], max = [3840, 2400] }` | That default | Those settings | Primary button plus selector |
 
-`ResizeRule::primary_size()` and `ResizeRule::selector()` interpret these modes on demand.
+`ResizeOptions::primary_size()` and `ResizeOptions::selector()` interpret these modes on demand.
 The authored enum remains the source of truth; exact mode cannot coexist with selector mode.
 
 Selector `default`, `min`, and `max` are all optional. Exact and selector fields cannot be
@@ -90,12 +92,10 @@ through `16,384`; incomplete pairs, extra components, fractional dimensions, and
 are rejected.
 
 Minimum bounds must not exceed maximum bounds on either axis. Resize bounds constrain both
-the default target and built-in menu choices, inclusively. A well-formed default outside either
-bound logs a warning during verification and is unavailable to both group and per-window primary
-buttons. The configuration remains usable, its authored default stays intact, and bounded selector
-choices remain available. Runtime queries do not repeat the warning. Invalid dimensions and
-inverted bounds still reject the complete configuration. A default or exact target need not appear
-in the built-in manifest. A selector with no surviving choices shows an explanatory message.
+the default target and built-in menu choices, inclusively. A default outside either bound, invalid
+dimensions, and inverted bounds each reject their rule. `primary_size()` still omits an
+out-of-bounds default from manually constructed, unverified values. A default or exact target need
+not appear in the built-in manifest. A selector with no surviving choices shows an explanatory message.
 
 Position and resize permissions are independent. A matched rule with neither action remains an
 intentional actionless group. Native controls require both a successful window capture
@@ -126,6 +126,9 @@ each complete `WindowInfo` against those rules:
 3. Replace the winner only when a matching rule has strictly greater priority.
 4. Equal priority therefore favors the first rule.
 
+Only successful captures participate in matching and native actions; failed captures never match a
+rule.
+
 `matching_rule_name(rules, window)` returns the winning name and `EngineImpl::rule(name)` resolves
 it. Name-based lookup preserves source-order UI groups without allowing array positions to escape
 as identity. No additional priority index is needed for the expected
@@ -150,6 +153,9 @@ beside its handle. Required queries stop at the first failure; partial fields do
 boundary. Enumeration order is preserved within each observation, not guaranteed stable between
 observations. Optional title/description behavior remains unchanged. APIs with documented native errors
 retain those causes; APIs without a last-error contract report an explicit failure message.
+A failed entry therefore carries only its handle and first error. Every snapshot recaptures each
+window, so the next update retries it; cached deterministic program-path failures are reused until
+program-cache eviction.
 
 The backend filters native relevance before the engine sees the snapshot. Empty or unreadable titles
 remain excluded even if required capture fails. Program Manager is excluded only when successful
@@ -225,7 +231,8 @@ The query has no native effects, logs, or grouping cache. Calling it once per pa
 means grouping at approximately 33 Hz; native capture remains independently paced at 3 Hz.
 
 Windows from the same program matching the same rule share a group. Different paths or winning
-rules form separate groups. Actionless matches still appear. Successful rows retain their program
+rules form separate groups. Actionless matches still appear as intentional groups: their rows show
+`MOVE DISABLED` and `RESIZE DISABLED` labels, and their group headers omit action controls. Successful rows retain their program
 paths/descriptions, captured titles, visual states, current-size markers, and existing actions.
 Program descriptions remain display-only; rules match executable filenames.
 
@@ -290,8 +297,7 @@ The four-method `Engine<P>` contract exposes update, view, queue, and pending-ac
 Raw snapshot and rule inspection remain inherent EngineImpl methods. Views derive per-window
 and group action permission and satisfaction using core value methods. A group is satisfied only
 when every member is satisfied; group commands retain all rendered members in order. Exact mode
-has no selector, while unusable selector defaults disappear without disabling the selector. The
-UI keeps its preset catalog and uses supplied ResizeSelector bounds to filter menu entries.
+has no selector. The UI keeps its preset catalog and uses supplied ResizeSelector bounds to filter menu entries.
 
 ## Verification
 
@@ -299,7 +305,7 @@ The [testing convention](Testing.md) keeps all test bodies and fixtures under `t
 Suites are integration targets exercising public contracts; production modules contain no
 private test-access traits or included test modules.
 
-Tests cover schema/serialization, transactional config rejection, all resize modes,
+Tests cover schema/serialization, document rejection and per-rule recovery, all resize modes,
 selector bounds, exact and partial matching, case sensitivity, priority ties, size filters,
 absolute-path validation, config preservation/creation, stderr output, error recurrence, grouping,
 headless UI rendering and clicks, and the public Windows snapshot, action, error, and restored-geometry

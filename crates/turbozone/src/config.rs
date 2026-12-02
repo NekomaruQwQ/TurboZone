@@ -15,12 +15,12 @@ use turbozone_core::Rule;
 const CONFIG_SCHEMA_URL: &str =
     "https://raw.githubusercontent.com/NekomaruQwQ/TurboZone/refs/heads/main/data/config.schema.json";
 
-/// Creates a missing config at the selected absolute path and loads its complete rule set.
+/// Creates a missing config at the selected absolute path and loads its valid rules.
 ///
 /// Relative paths are rejected so launch context cannot change configuration identity.
 /// Existing config bytes are never modified. Unreadable configs and invalid documents
-/// are fatal; the engine parser logs validation failures without writing back to the file.
-/// Parent directories must exist.
+/// are fatal; the engine parser logs and skips individual invalid rules without writing
+/// back to the file. Parent directories must exist.
 pub fn load_config(path: &Path) -> Result<Vec<Rule>> {
     anyhow::ensure!(!path.is_empty(), "configuration path must not be empty");
     anyhow::ensure!(path.is_absolute(), "configuration path must be absolute");

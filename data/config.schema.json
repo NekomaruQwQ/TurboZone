@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Config",
-  "description": "The shared serialized and engine-owned configuration for TurboZone.\n\nDeserialization supplies structure and defaults. The engine crate verifies the complete\nconfiguration before use, preserving these authored values unchanged.",
+  "description": "Complete TurboZone configuration.\n\nUnknown fields in any part of the configuration are rejected. The engine crate\nverifies each rule before use and keeps valid rules with their authored values.",
   "type": "object",
   "properties": {
     "rules": {
-      "description": "Rules in source order.",
+      "description": "Rules that match from highest priority to lowest, then by declaration order\nfor ties. Invalid rules do not reject the complete configuration.",
       "type": "array",
       "default": [],
       "items": {
@@ -72,7 +72,7 @@
       },
       "additionalProperties": false
     },
-    "ResizeRule": {
+    "ResizeOptions": {
       "description": "Complete serialized resize behavior.",
       "anyOf": [
         {
@@ -124,7 +124,7 @@
       "type": "object",
       "properties": {
         "default": {
-          "description": "Primary `[width, height]` in physical pixels. A default outside the inclusive\nbounds is preserved in the configuration but warns during verification and\nis not offered as a resize target.",
+          "description": "Primary `[width, height]` in physical pixels; rejected if outside min/max.",
           "type": [
             "array",
             "null"
@@ -139,7 +139,7 @@
           "minItems": 2
         },
         "max": {
-          "description": "Maximum `[width, height]` for the default and menu choices, in physical pixels.",
+          "description": "Maximum `[width, height]` for the default and menu choices, in physical pixels;\nrejected if smaller than min on either axis.",
           "type": [
             "array",
             "null"
@@ -175,16 +175,12 @@
       "description": "One rule pairing authored window filters with the actions they enable.\n\nThe engine owns verified rules and interprets patterns on demand; presentation\nconsumes its derived action availability without resolving authored rules.",
       "type": "object",
       "properties": {
-        "description": {
-          "description": "Authored description preserved verbatim for inspection and serialization.",
-          "type": "string"
-        },
         "move": {
           "description": "Relocation controls, currently only the \"center\" button.",
           "type": "boolean"
         },
         "name": {
-          "description": "Unique stable identifier retained in the same compact representation\nat runtime.",
+          "description": "Required unique identifier, also used in persistent UI section identity.\nRuntime validation applies: `^[a-z0-9_-]+(?:\\.[a-z0-9_-]+)*$`.",
           "type": "string"
         },
         "priority": {
@@ -198,7 +194,7 @@
         },
         "resize": {
           "description": "Resize controls, target, and selector limits.",
-          "$ref": "#/$defs/ResizeRule"
+          "$ref": "#/$defs/ResizeOptions"
         },
         "window": {
           "description": "Window filters.",

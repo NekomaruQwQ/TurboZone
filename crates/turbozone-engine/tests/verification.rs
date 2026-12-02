@@ -38,37 +38,57 @@ fn window_with_size(
 
 #[test]
 fn rule_name_accepts_lowercase_dotted_bare_keys() {
-    assert!(is_valid_rule_name("vscode.main-project_2"));
+    for name in ["a", "0", "vscode", "vscode.main-project_2", "a-b_c.d.e"] {
+        assert!(is_valid_rule_name(name), "'{name}' must be accepted");
+    }
 }
 
 #[test]
-fn rule_name_rejects_characters_and_empty_dotted_components_outside_its_grammar() {
+fn rule_name_rejects_leading_dots_empty_keys_and_other_characters() {
     for name in [
         "",
+        ".",
         ".app",
         "app.",
         "app..main",
+        "..app",
         "App",
         "app name",
         "app/main",
+        "app\\main",
+        "\u{e9}",
     ] {
         assert!(!is_valid_rule_name(name), "'{name}' must be rejected");
     }
 }
 
 #[test]
-fn validate_rejects_duplicate_rule_names() {
-    let config = parse(
+fn duplicate_rule_names_keep_the_first_valid_declaration() {
+    let config = parse_config(
         r#"
         [[rules]]
         name = "same"
+        priority = 1
 
         [[rules]]
         name = "same"
-    "#,
-    );
+        priority = 2
+    "#).unwrap();
+    assert_eq!(config.rules.iter().map(|rule| rule.priority).collect::<Vec<_>>(), [1]);
 
-    assert!(validate(&config).is_none(), "duplicate rule name must fail");
+    // A skipped declaration never claims its name for later rules.
+    let config = parse_config(
+        r#"
+        [[rules]]
+        name = "same"
+        priority = 1
+        resize.exact = [0, 900]
+
+        [[rules]]
+        name = "same"
+        priority = 2
+    "#).unwrap();
+    assert_eq!(config.rules.iter().map(|rule| rule.priority).collect::<Vec<_>>(), [2]);
 }
 
 #[test]
@@ -131,13 +151,26 @@ fn exact_resize_disables_selector() {
     );
 }
 
+/// Each axis of each bound is checked separately; both bounds are inclusive.
 #[test]
-fn out_of_bounds_default_is_preserved_but_not_offered_as_a_primary_target() {
-    let config = parse(
-        "[[rules]]\nname = 'app'\nresize.default = [1440, 900]\nresize.max = [1280, 800]");
-    let rules = validate(&config).expect("an unavailable default must not reject the rule");
-    assert_eq!(rules[0].resize.primary_size(), None);
-    assert_eq!(rules[0].resize.selector().unwrap().default, Some(Size2D::new(1440, 900)));
+fn out_of_bounds_default_rejects_its_rule() {
+    for bounds in [
+        "resize.max = [1280, 800]",
+        "resize.max = [1439, 900]",
+        "resize.max = [1440, 899]",
+        "resize.min = [1441, 900]",
+        "resize.min = [1440, 901]",
+    ] {
+        let config = parse(&format!(
+            "[[rules]]\nname = 'app'\nresize.default = [1440, 900]\n{bounds}"));
+        assert!(validate(&config).is_none(), "{bounds}");
+    }
+
+    let rules = validate(&parse(
+        "[[rules]]\nname = 'app'\n\
+         resize = { default = [1440, 900], min = [1440, 900], max = [1440, 900] }"))
+        .expect("a default on both inclusive bounds must validate");
+    assert_eq!(rules[0].resize.primary_size(), Some(Size2D::new(1440, 900)));
 }
 
 #[test]
@@ -155,17 +188,10 @@ fn selector_default_shorthand_enables_an_unbounded_selector() {
 }
 
 #[test]
-fn whitespace_description_remains_valid_and_is_preserved() {
-    let rules = validate(&parse(
-        r#"
-        [[rules]]
-        name = "app"
-        description = "   "
-    "#,
-    ))
-    .expect("empty trimmed description must remain valid");
-
-    assert_eq!(rules[0].description, "   ");
+fn removed_description_field_rejects_only_its_rule() {
+    let config = parse_config(
+        "[[rules]]\nname = 'app'\ndescription = 'App'\n[[rules]]\nname = 'other'").unwrap();
+    assert_eq!(names(&config), ["other"]);
 }
 
 /// Selector bounds apply independently to both axes and include their endpoints.
@@ -457,8 +483,12 @@ fn unknown_rule_property_is_rejected_by_deserialization() {
 
 #[test]
 fn documented_example_validates() {
-    parse_config(include_str!("../../../docs/config.example.toml"))
-        .expect("documented example must deserialize and validate");
+    let config = parse_config(include_str!("../../../docs/config.example.toml"))
+        .expect("documented example must deserialize");
+    assert_eq!(
+        names(&config),
+        ["vscode.main", "tool.selector-only", "tool.exact", "tool.read-only"],
+        "every documented rule must validate");
 }
 
 #[test]
@@ -632,8 +662,8 @@ fn absent_filters_remain_absent_after_verification() {
 }
 
 #[test]
-fn parser_rejects_every_rule_when_one_rule_fails_semantic_validation() {
-    assert!(parse_config(
+fn parser_skips_a_semantically_invalid_rule_and_keeps_its_siblings() {
+    let config = parse_config(
         r#"
         [[rules]]
         name = "first"
@@ -642,34 +672,59 @@ fn parser_rejects_every_rule_when_one_rule_fails_semantic_validation() {
         resize.exact = [0, 900]
         [[rules]]
         name = "last"
-    "#).is_none());
+    "#).unwrap();
+    assert_eq!(names(&config), ["first", "last"]);
 }
 
 #[test]
-fn parser_deserializes_every_rule_before_semantic_validation() {
+fn document_level_errors_reject_the_complete_configuration() {
     for source in [
         "[[rules",
         "rules = 'bad'",
-        "[rules]\nname = 'app'",
+        "rules = { name = 'app' }",
+        "[rules]
+name = 'app'",
         "unknown = []",
-        "rules = [{ name = 'good' }, 'bad']",
-        "rules = ['bad', { name = 'good' }]",
-        "rules = [{ name = 'good' }, { name = 'bad', unknown = true }]",
+        "unknown = 1
+[[rules]]
+name = 'app'",
     ] {
         assert!(parse_config(source).is_none(), "{source}");
     }
 }
 
 #[test]
-fn empty_documents_remain_valid_but_invalid_only_documents_do_not() {
-    for source in ["", "# Just comments\n", "rules = []"] {
-        assert!(parse_config(source).is_some_and(|config| config.rules.is_empty()));
+fn structurally_invalid_rules_are_skipped_independently() {
+    for source in [
+        "rules = [{ name = 'good' }, 'bad']",
+        "rules = ['bad', { name = 'good' }]",
+        "rules = [{ name = 'good' }, { name = 'bad', unknown = true }]",
+        "rules = [{ name = 'good' }, { priority = 1 }]",
+        "rules = [{ name = 'good' }, { name = 'bad', move = 'yes' }]",
+    ] {
+        let config = parse_config(source).expect(source);
+        assert_eq!(names(&config), ["good"], "{source}");
     }
-    assert!(parse_config("[[rules]]\nname = 'INVALID'").is_none());
 }
 
 #[test]
-fn parser_preserves_every_rule_in_source_order_after_complete_validation() {
+fn empty_documents_and_documents_with_only_invalid_rules_have_no_rules() {
+    for source in [
+        "",
+        "# Just comments
+",
+        "rules = []",
+        "[[rules]]
+name = '.invalid'",
+        "[[rules]]
+name = 'INVALID'",
+    ] {
+        assert!(parse_config(source).is_some_and(|config| config.rules.is_empty()), "{source}");
+    }
+}
+
+#[test]
+fn parser_preserves_every_valid_rule_in_source_order() {
     let config = parse_config(
         r#"
         [[rules]]
@@ -679,9 +734,7 @@ fn parser_preserves_every_rule_in_source_order_after_complete_validation() {
         [[rules]]
         name = "last"
     "#).unwrap();
-    assert_eq!(
-        config.rules.iter().map(|rule| rule.name.as_str()).collect::<Vec<_>>(),
-        ["first", "second", "last"]);
+    assert_eq!(names(&config), ["first", "second", "last"]);
 }
 
 #[test]
@@ -707,7 +760,7 @@ fn parser_checks_each_partial_program_component_without_folding_titles() {
 }
 
 #[test]
-fn parser_rejects_oversized_arrays_with_the_complete_configuration() {
+fn parser_skips_only_the_rule_with_an_oversized_array() {
     for field in [
         "window.min",
         "window.max",
@@ -718,13 +771,24 @@ fn parser_rejects_oversized_arrays_with_the_complete_configuration() {
         "resize.default",
     ] {
         let source =
-            format!("[[rules]]\nname = 'bad'\n{field} = [640, 480, 1]\n[[rules]]\nname = 'good'");
-        assert!(parse_config(&source).is_none(), "{field}");
+            format!("[[rules]]
+name = 'bad'
+{field} = [640, 480, 1]
+[[rules]]
+name = 'good'");
+        assert_eq!(names(&parse_config(&source).unwrap()), ["good"], "{field}");
     }
 }
 
-/// Exercises semantic validation through the same transactional public parser as startup.
+/// Lists accepted rule names in their retained order.
+fn names(config: &Config) -> Vec<&str> {
+    config.rules.iter().map(|rule| rule.name.as_str()).collect()
+}
+
+/// Exercises semantic validation through the same public parser as startup.
+/// Returns `None` when any rule is skipped, so single-rule fixtures read as accept or reject.
 fn validate(config: &Config) -> Option<Vec<Rule>> {
     let source = toml::to_string(&config).expect("typed test config must serialize");
-    parse_config(&source).map(|config| config.rules)
+    let rules = parse_config(&source)?.rules;
+    (rules.len() == config.rules.len()).then_some(rules)
 }

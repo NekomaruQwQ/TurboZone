@@ -3,14 +3,15 @@
 # The schema is generated from Rust Config types; see Schema.md for editor setup.
 # Strings are exact; all filters within one rule are ANDed.
 # Sizes are [width, height] arrays of positive physical-pixel integers.
+# An invalid rule is logged and skipped; the remaining rules still load.
 
 [[rules]]
-name = "vscode.main"
-description = "  VS Code (Main Projects)  " # trimmed while loading
+name = "vscode.main" # lowercase dotted keys
 
 move = true
 # Selector mode: a primary target and menu choices within the same inclusive bounds.
 # `resize = [1440, 900]` is shorthand for a default with an otherwise unbounded selector.
+# A default outside min/max rejects the rule.
 resize.default = [1440, 900]
 resize.min = [960, 540]
 resize.max = [3840, 2400]
@@ -23,7 +24,6 @@ window.max = [7680, 4320]
 
 [[rules]]
 name = "tool.selector-only"
-description = "Tool Windows"
 
 move = true
 resize = true # unbounded selector, without a primary target; {} is equivalent
@@ -35,7 +35,6 @@ window.title.contains = "Properties"
 
 [[rules]]
 name = "tool.exact"
-description = "Tool Preview"
 
 # Exact mode offers only this target, with no size selector.
 resize.exact = [1280, 720]
@@ -45,7 +44,6 @@ window.title = "Tool Preview"
 
 [[rules]]
 name = "tool.read-only"
-description = "Tool Window (Read Only)"
 
 # Both actions default to false. This is still an intentional matched section.
 move = false
@@ -55,4 +53,4 @@ program.name = "tool.exe"
 window.title = "Tool Diagnostics"
 
 # Exact and selector properties cannot be mixed.
-# Regex/glob objects, old match_* keys, set_position, and set_size are rejected.
+# Regex/glob objects, description, old match_* keys, set_position, and set_size are rejected.

@@ -5,8 +5,8 @@ use turbozone_core::{
     Config, Pattern,
 };
 
-const DESCRIPTION: &str =
-    "A deliberately long Unicode description for \u{5de5}\u{5177} windows";
+const TITLE: &str =
+    "A deliberately long Unicode window title for \u{5de5}\u{5177} windows";
 const STARTS_WITH: &str = "\u{c4}BCDEFGHIJKLMNOPQRSTUVWXYZ";
 const ENDS_WITH: &str = "\u{7d42}\u{7aef}";
 const CONTAINS: &str = "\u{5de5}\u{5177}";
@@ -16,7 +16,7 @@ const CONTAINS: &str = "\u{5de5}\u{5177}";
 #[test]
 fn configuration_strings_round_trip_short_long_and_unicode_values() {
     let source = format_smolstr!(
-        "[[rules]]\nname = 'app'\ndescription = '{DESCRIPTION}'\n\
+        "[[rules]]\nname = 'app'\nwindow.title = '{TITLE}'\n\
          program.name.starts_with = '{STARTS_WITH}'\n\
          program.name.ends_with = '{ENDS_WITH}'\n\
          program.name.contains = '{CONTAINS}'");
@@ -34,7 +34,7 @@ fn configuration_strings_round_trip_short_long_and_unicode_values() {
         };
 
     assert_eq!(rule.name, "app");
-    assert_eq!(rule.description, DESCRIPTION);
+    assert_eq!(rule.window.title, Some(Pattern::Exact(TITLE.into())));
     assert_eq!(starts_with, STARTS_WITH);
     assert_eq!(ends_with, ENDS_WITH);
     assert_eq!(contains, CONTAINS);
@@ -58,7 +58,7 @@ fn schema_represents_smol_strings_as_json_strings() {
         .unwrap();
 
     assert_eq!(rule["name"]["type"], "string");
-    assert_eq!(rule["description"]["type"], "string");
+    assert!(rule.get("description").is_none());
     assert!(pattern_variants.iter().any(|variant| variant["type"] == "string"));
     for field in ["starts_with", "ends_with", "contains"] {
         assert_eq!(partial["properties"][field]["type"], "string");

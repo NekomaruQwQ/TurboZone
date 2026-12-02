@@ -20,10 +20,10 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     value == &T::default()
 }
 
-/// The shared serialized and engine-owned configuration for TurboZone.
+/// Complete TurboZone configuration.
 ///
-/// Deserialization supplies structure and defaults. The engine crate verifies the complete
-/// configuration before use, preserving these authored values unchanged.
+/// Unknown fields in any part of the configuration are rejected. The engine crate
+/// verifies each rule before use and keeps valid rules with their authored values.
 // Sizes use euclid geometry directly. Its Serde tuple representation preserves
 // authored `[width, height]` arrays; Schemars overrides retain that wire contract
 // and its dimension limits independently of the runtime geometry type.
@@ -33,7 +33,8 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// Rules in source order.
+    /// Rules that match from highest priority to lowest, then by declaration order
+    /// for ties. Invalid rules do not reject the complete configuration.
     #[serde(default)]
     pub rules: Vec<Rule>,
 }
@@ -49,12 +50,9 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     // ---- Metadata ----
-    /// Unique stable identifier retained in the same compact representation
-    /// at runtime.
+    /// Required unique identifier, also used in persistent UI section identity.
+    /// Runtime validation applies: `^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$`.
     pub name: SmolStr,
-    /// Authored description preserved verbatim for inspection and serialization.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub description: SmolStr,
 
     // ---- Filters ----
     /// Higher priorities take precedence; zero is the default.
@@ -74,7 +72,7 @@ pub struct Rule {
     pub relocate: bool,
     /// Resize controls, target, and selector limits.
     #[serde(default, skip_serializing_if = "is_default")]
-    pub resize: ResizeRule,
+    pub resize: ResizeOptions,
 }
 
 /// Complete serialized resize behavior.
@@ -85,7 +83,7 @@ pub struct Rule {
 #[educe(Default)]
 #[serde(deny_unknown_fields)]
 #[serde(untagged)]
-pub enum ResizeRule {
+pub enum ResizeOptions {
     /// Resizing disabled or selector enabled without any size filters.
     #[educe(Default)]
     Boolean(bool),
@@ -107,10 +105,10 @@ pub enum ResizeRule {
     Selector(ResizeSelector),
 }
 
-impl ResizeRule {
+impl ResizeOptions {
     /// Returns the exact target or a selector default within its inclusive bounds.
-    /// An out-of-bounds default remains authored but is unavailable to every consumer.
-    /// Verification reports that condition; this query stays silent during rendering.
+    /// Verification rejects rules whose default lies outside those bounds; this query
+    /// still fails closed for manually constructed, unverified values.
     pub fn primary_size(&self) -> Option<Size2D<i32>> {
         match *self {
             Self::Boolean(_) =>
@@ -154,15 +152,14 @@ impl ResizeRule {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResizeSelector {
-    /// Primary `[width, height]` in physical pixels. A default outside the inclusive
-    /// bounds is preserved in the configuration but warns during verification and
-    /// is not offered as a resize target.
+    /// Primary `[width, height]` in physical pixels; rejected if outside min/max.
     #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub default: Option<Size2D<i32>>,
     /// Minimum `[width, height]` for the default and menu choices, in physical pixels.
     #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub min: Option<Size2D<i32>>,
-    /// Maximum `[width, height]` for the default and menu choices, in physical pixels.
+    /// Maximum `[width, height]` for the default and menu choices, in physical pixels;
+    /// rejected if smaller than min on either axis.
     #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub max: Option<Size2D<i32>>,
 }

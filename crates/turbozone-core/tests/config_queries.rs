@@ -1,6 +1,6 @@
 use euclid::default::Size2D;
 use smol_str::format_smolstr;
-use turbozone_core::{Config, ResizeRule, ResizeSelector};
+use turbozone_core::{Config, ResizeOptions, ResizeSelector};
 
 #[test]
 fn resize_queries_interpret_every_form_without_changing_the_variant() {
@@ -31,8 +31,9 @@ fn resize_queries_interpret_every_form_without_changing_the_variant() {
     }
 }
 
-/// Every caller gets the same bounded target without losing the authored default.
-/// Exercise each axis separately, equality at both limits, and absent bounds.
+/// Verification rejects out-of-bounds defaults; the query still fails closed for
+/// unverified values without losing the authored default. Exercise each axis
+/// separately, equality at both limits, and absent bounds.
 #[test]
 fn primary_targets_respect_inclusive_bounds_without_mutating_config() {
     for (bounds, available) in [
@@ -60,7 +61,7 @@ fn primary_targets_respect_inclusive_bounds_without_mutating_config() {
 
 #[test]
 fn selector_query_results_do_not_mutate_authored_settings() {
-    let resize = ResizeRule::Selector(ResizeSelector {
+    let resize = ResizeOptions::Selector(ResizeSelector {
         default: Some(Size2D::new(1440, 900)), min: Some(Size2D::new(960, 540)), max: None,
     });
     let mut selector = resize.selector().unwrap();

@@ -128,7 +128,7 @@ fn failed_snapshot_clears_previously_visible_sections() {
 #[test]
 fn engine_exposes_verified_authored_rules_without_normalization() {
     let rules = parse_config(
-        "[[rules]]\nname = 'tool'\ndescription = '  Tool  '\nprogram.name = 'APP.EXE'\n\
+        "[[rules]]\nname = 'tool'\nprogram.name = 'APP.EXE'\n\
          [[rules]]\nname = 'fallback'").unwrap().rules;
     let mut backend = FakeBackend::default();
     backend.snapshots.push_back(Ok(vec![(1, Ok(window(1)))]));
@@ -138,7 +138,6 @@ fn engine_exposes_verified_authored_rules_without_normalization() {
     assert_eq!(engine.rule("fallback").unwrap().name, "fallback");
     assert_eq!(engine.view().unwrap().groups[0].rule_name, "tool");
     let rule = engine.rule("tool").unwrap();
-    assert_eq!(rule.description, "  Tool  ");
     assert_eq!(rule.program.name, Some(turbozone_core::Pattern::Exact("APP.EXE".into())));
     assert!(engine.rule("unknown").is_none());
 }

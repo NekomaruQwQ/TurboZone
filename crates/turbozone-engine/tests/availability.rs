@@ -92,11 +92,15 @@ fn group_satisfaction_requires_every_member_without_removing_satisfied_targets()
     }
 }
 
+/// Verification rejects these rules; availability must still fail closed for rules that
+/// callers construct or deserialize without verification.
 #[test]
-fn unusable_defaults_leave_selectors_available_even_without_preset_choices() {
+fn unverified_out_of_bounds_defaults_fail_closed_without_disabling_selectors() {
     for bounds in ["max = [100, 100]", "min = [1281, 720]", "max = [1280, 719]"] {
-        let rules = parse_config(&format!(
-            "[[rules]]\nname = 'tool'\nresize = {{ default = [1280, 720], {bounds} }}")).unwrap().rules;
+        let source = format!(
+            "[[rules]]\nname = 'tool'\nresize = {{ default = [1280, 720], {bounds} }}");
+        assert!(parse_config(&source).unwrap().rules.is_empty(), "{bounds}");
+        let rules = toml::from_str::<Config>(&source).unwrap().rules;
         let windows = [window(1, false, Size2D::new(640, 480))];
         let groups = group_windows(&rules, &windows);
         let ResizeAvailability::Selector { primary, ref settings } = groups[0].actions.resize else {

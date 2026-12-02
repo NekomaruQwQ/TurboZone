@@ -19,19 +19,19 @@ fn config_schema() -> Schema {
 fn size_schema_matches_array_serialization_and_runtime_bounds() {
     let schema = config_schema();
     let definitions = &schema.as_value()["$defs"];
-    let selector_default = definitions["ResizeRule"]["anyOf"]
+    let selector_default = definitions["ResizeOptions"]["anyOf"]
         .as_array()
         .unwrap()
         .iter()
         .find(|variant| variant["type"] == "array")
         .unwrap();
-    let exact = definitions["ResizeRule"]["anyOf"]
+    let exact = definitions["ResizeOptions"]["anyOf"]
         .as_array()
         .unwrap()
         .iter()
         .find_map(|variant| variant.pointer("/properties/exact"))
         .unwrap();
-    let serialized = serde_json::to_value(ResizeRule::Exact {
+    let serialized = serde_json::to_value(ResizeOptions::Exact {
         exact: Size2D::new(1, MAX_SIZE_DIMENSION),
     })
     .unwrap();
@@ -80,7 +80,7 @@ fn size_schema_matches_array_serialization_and_runtime_bounds() {
         ] {
             for size in [[value, 1], [1, value]] {
                 let source = format!("[[rules]]\nname = 'size'\n{field} = {size:?}");
-                let accepted = parse_config(&source).is_some();
+                let accepted = parse_config(&source).is_some_and(|config| config.rules.len() == 1);
                 assert_eq!(
                     accepted, valid,
                     "{field} = {size:?} must match the schema's limits"

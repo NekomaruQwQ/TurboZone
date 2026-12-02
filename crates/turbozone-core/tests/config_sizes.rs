@@ -4,7 +4,7 @@
 
 use euclid::default::Size2D;
 use serde_json::json;
-use turbozone_core::{Config, ResizeRule};
+use turbozone_core::{Config, ResizeOptions};
 
 #[test]
 fn every_size_field_decodes_as_geometry_and_serializes_as_a_pair() {
@@ -17,11 +17,11 @@ fn every_size_field_decodes_as_geometry_and_serializes_as_a_pair() {
         let rule = &config.rules[0];
         let actual = match field {
             "resize" => match rule.resize {
-                ResizeRule::SelectorDefault(size) => Some(size),
+                ResizeOptions::SelectorDefault(size) => Some(size),
                 _ => panic!("shorthand must retain its authored variant"),
             },
             "resize.exact" => match rule.resize {
-                ResizeRule::Exact { exact } => Some(exact),
+                ResizeOptions::Exact { exact } => Some(exact),
                 _ => panic!("exact must retain its authored variant"),
             },
             "resize.default" => rule.resize.selector().unwrap().default,

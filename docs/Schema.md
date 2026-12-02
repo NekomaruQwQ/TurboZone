@@ -66,20 +66,20 @@ fields. Sizes use `euclid::default::Size2D<i32>`, serialized by euclid’s Serde
 integer limits from `1` through `16,384`.
 Optional Rust fields can include JSON `null` in the schema; TOML has no null, so omit them instead.
 
-`turbozone-core::parse_config()` deserializes the complete document before semantic validation.
-Invalid TOML, invalid top-level structure, or any invalid rule rejects the complete configuration;
-partially verified rules are never exposed. Valid rules keep their relative order, and empty config
-is valid.
+`turbozone_engine::config_parser::parse_config()` rejects the complete configuration only for
+invalid TOML or invalid top-level structure. Each rule is then deserialized and verified on its own;
+an invalid rule is logged and skipped while valid rules keep their relative order. Empty config is
+valid, and so is a config whose rules were all skipped.
 
 The verifier checks rule-name grammar, duplicates, nonempty partial patterns, forward slashes
-in program paths, dimensions from `1` through `16,384`, and `min <= max`. It performs no I/O;
-each failure is logged at error level without TOML source excerpts before parsing returns `None`. Successful parsing returns authored `Config`
-values, and `verify_config(&Config)` exposes the same non-mutating semantic checks. Editor checks do not replace runtime validation.
+in program paths, dimensions from `1` through `16,384`, `min <= max`, and defaults within resize
+bounds. It performs no I/O; each failure is logged at error level without TOML source excerpts.
+Parsing returns authored `Config` values, and `verify_config(Config) -> Config` applies the same
+semantic checks to other values. Editor checks do not replace runtime validation; in particular,
+the schema does not check the name grammar, duplicate names, or cross-field bounds.
 
-Resize bounds apply inclusively to both defaults and menu choices. A well-formed default outside
-those bounds logs a warning and is unavailable to group and per-window primary buttons. The
-configuration and authored default are preserved, and bounded selector choices remain usable.
-Repeated rendering does not repeat the warning; invalid dimensions or inverted bounds remain errors.
+Resize bounds apply inclusively to both defaults and menu choices. A default outside those bounds,
+like an invalid dimension or inverted bounds, rejects its rule.
 
 ## Verify
 

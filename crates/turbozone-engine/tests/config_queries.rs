@@ -1,37 +1,37 @@
 use turbozone_engine::config_parser::{parse_config, verify_config};
-use turbozone_core::{Config, Pattern, ResizeRule, Rule};
+use turbozone_core::{Config, Pattern, ResizeOptions, Rule};
 use euclid::default::Size2D;
+use serde_json::json;
 
-/// Both successful and failed verification must leave authored values available for
-/// inspection. Serialization observes every config field without adding equality derives.
+/// Verification keeps valid rules exactly as authored and drops only invalid ones.
+/// Serialization observes every config field without adding equality derives.
 #[test]
-fn verification_preserves_all_authored_values_on_success_and_failure() {
-    let source = "[[rules]]\nname = 'tool'\ndescription = '  My Tool  '\n\
+fn verification_preserves_authored_values_and_drops_only_invalid_rules() {
+    let source = "[[rules]]\nname = 'tool'\n\
         program.name = 'TOOL.EXE'\nprogram.path.ends_with = '/Tool.EXE'\n\
         window.title.contains = 'Ready'\nresize = [1440, 900]\n\
         [[rules]]\nname = 'fallback'";
-    let mut config: Config = toml::from_str(source).unwrap();
+    let config: Config = toml::from_str(source).unwrap();
     let authored = serde_json::to_value(&config).unwrap();
-    assert!(verify_config(&config).is_some());
-    assert_eq!(serde_json::to_value(&config).unwrap(), authored);
+    assert_eq!(serde_json::to_value(verify_config(config.clone())).unwrap(), authored);
     assert_eq!(serde_json::to_value(parse_config(source).unwrap()).unwrap(), authored);
 
-    config.rules[1].resize = ResizeRule::Exact { exact: Size2D::new(0, 900) };
-    let invalid = serde_json::to_value(&config).unwrap();
-    assert!(verify_config(&config).is_none());
-    assert_eq!(serde_json::to_value(&config).unwrap(), invalid);
+    let mut invalid = config;
+    invalid.rules[0].resize = ResizeOptions::Exact { exact: Size2D::new(0, 900) };
+    let verified = verify_config(invalid);
+    assert_eq!(serde_json::to_value(&verified.rules).unwrap(), json!([authored["rules"][1]]));
 }
 
 #[test]
 fn manually_constructed_configs_receive_the_same_semantic_checks() {
     let mut config = Config { rules: vec![Rule::default()] };
-    assert!(verify_config(&config).is_none());
+    assert!(verify_config(config.clone()).rules.is_empty());
     config.rules[0].name = "tool".into();
-    assert!(verify_config(&config).is_some());
+    assert_eq!(verify_config(config.clone()).rules.len(), 1);
     config.rules[0].window.title = Some(Pattern::Partial {
         starts_with: "".into(), ends_with: "".into(), contains: "".into(),
     });
-    assert!(verify_config(&config).is_none());
+    assert!(verify_config(config).rules.is_empty());
 }
 
 

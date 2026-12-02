@@ -58,12 +58,13 @@ fn existing_config_and_unrelated_schema_bytes_are_preserved() {
 }
 
 #[test]
-fn one_invalid_rule_rejects_the_complete_configuration() {
+fn one_invalid_rule_is_skipped_without_failing_startup_loading() {
     let directory = TempDir::new();
     let path = directory.path().join("private.toml");
     let source = "[[rules]]\nname = 'broken'\nresize.exact = [0, 900]\n[[rules]]\nname = 'usable'\n";
     fs::write(&path, source).unwrap();
-    load_config(&path).unwrap_err();
+    let rules = load_config(&path).unwrap();
+    assert_eq!(rules.iter().map(|rule| rule.name.as_str()).collect::<Vec<_>>(), ["usable"]);
     assert_eq!(fs::read_to_string(&path).unwrap(), source);
 }
 
@@ -123,15 +124,15 @@ fn configured_stderr_reports_panic_chains_without_source_excerpts() {
 }
 
 #[test]
-fn out_of_bounds_default_warns_without_failing_startup_loading() {
+fn skipped_rules_are_reported_on_stderr_without_failing_startup_loading() {
     let directory = TempDir::new();
     let path = directory.path().join("private.toml");
     let source = "[[rules]]\nname = 'app'\nresize = { default = [1280, 720], max = [960, 540] }";
     fs::write(&path, source).unwrap();
-    for (filter, visible) in [("warn", true), ("off", false)] {
+    for (filter, visible) in [("error", true), ("off", false)] {
         let output = command(&path).env("RUST_LOG", filter).output().unwrap();
         assert!(output.status.success(), "{}", stderr(&output));
-        assert_eq!(stderr(&output).contains("ignoring default"), visible);
+        assert_eq!(stderr(&output).contains(r#"skipping rules[0] "app": resize.default"#), visible);
         assert_eq!(fs::read_to_string(&path).unwrap(), source);
     }
 }

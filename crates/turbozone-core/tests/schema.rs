@@ -63,11 +63,11 @@ fn optional_size_arrays_remain_nullable_and_not_required() {
 fn untagged_resize_schema_keeps_exact_and_selector_fields_separate() {
     let schema = config_schema();
     let variants = schema
-        .pointer("/$defs/ResizeRule/anyOf")
+        .pointer("/$defs/ResizeOptions/anyOf")
         .unwrap()
         .as_array()
         .unwrap();
-    let serialized = serde_json::to_value(ResizeRule::Exact { exact: Size2D::new(640, 480) }).unwrap();
+    let serialized = serde_json::to_value(ResizeOptions::Exact { exact: Size2D::new(640, 480) }).unwrap();
     let exact = variants
         .iter()
         .find(|variant| variant["properties"].get("exact").is_some())

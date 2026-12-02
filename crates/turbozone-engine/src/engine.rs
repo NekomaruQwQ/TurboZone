@@ -199,8 +199,8 @@ pub fn group_windows<'a, H: 'a>(
 
 /// Derives controls for a nonempty selection from value semantics and observed geometry.
 ///
-/// Group satisfaction requires every member; exact targets never expose a selector and
-/// invalid selector defaults are omitted by ResizeRule without changing authored settings.
+/// Group satisfaction requires every member; exact targets never expose a selector, and
+/// ResizeOptions omits out-of-bounds defaults from unverified rules without changing them.
 fn action_availability<H>(rule: &Rule, windows: &[&WindowInfo<H>]) -> ActionAvailability {
     let center = if !rule.relocate {
         ActionState::Unavailable
