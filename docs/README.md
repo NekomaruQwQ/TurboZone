@@ -45,9 +45,10 @@ Program lowercase conversion occurs only in matching.
 
 ## Startup and diagnostics
 
-1. Select `NekomaruQwQ/TurboZone/config.toml` under the Windows local application-data known
-   folder. The executable has no config CLI or environment override. The loader requires an
-   absolute file path and rejects empty or relative paths before filesystem access.
+1. Select `-c`/`--config <PATH>`, else `TURBOZONE_CONFIG`, else `TurboZone.toml` in the
+   executable's directory. Overrides resolve lexically against the working directory; empty
+   values and unknown arguments are clap usage errors. The loader requires an absolute file
+   path and rejects empty or relative paths before filesystem access.
 2. Leave existing config bytes untouched, including comments, schema directives, BOM, and line
    endings. Create a missing file exclusively with only the canonical remote `#:schema` comment.
    Parent directories must already exist. Concurrent creation never authorizes overwriting the file.
@@ -299,7 +300,7 @@ failures are always logged and do not abort actions for the remaining targets.
 3. `turbozone-ui/src/`: generic `App<E, P>`, app-owned scheduling, and egui presentation. Production code and tests have no dependency on the engine crate.
 4. `turbozone-windows/src/`: native handles, snapshot adaptation and caching, geometry queries,
    and the concrete Windows Backend implementing Platform. Native behavior remains behind this boundary.
-5. `turbozone/src/`: Windows composition root, logger, config filesystem loading/path selection, and construction of
+5. `turbozone/src/`: Windows composition root, command line, logger, config filesystem loading/path selection, and construction of
    EngineImpl followed by App. App receives an existing engine instead of constructing it.
 
 The four-method `Engine<P>` contract exposes update, view, queue, and pending-action status.
@@ -333,7 +334,9 @@ ownership is documented rather than instrumented directly.
 
 Startup loader tests live with the `turbozone` composition root, use fixture-owned paths, and
 cover config creation, byte preservation, and read failures without parent-directory creation.
-The production executable's known-folder selection and GUI launch are not automated.
+Process-level tests spawn the built executable against invalid configs, so it exits before the
+UI opens, and cover flag-over-environment precedence, working-directory resolution of
+overrides, and the executable-directory default. GUI launch is not automated.
 
 Engine orchestration, logging deduplication, and UI rendering, interaction, and pacing have no
 committed tests; changes there are validated with temporary scaffolding. Verification uses

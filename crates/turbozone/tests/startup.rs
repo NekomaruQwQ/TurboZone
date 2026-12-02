@@ -1,9 +1,10 @@
 //! Integration coverage for startup configuration loading.
 //!
-//! The production executable selects a Windows known folder and launches a GUI. Tests call
-//! the loader with fixture-owned absolute paths, guarding its filesystem contract: a missing
-//! file is created with only the remote schema directive, existing user bytes are never
-//! rewritten, and unreadable configs fail without creating parent directories.
+//! The production executable selects the config path and launches a GUI.
+//! Tests call the loader with fixture-owned absolute paths, guarding its
+//! filesystem contract: a missing file is created with only the remote schema
+//! directive, existing user bytes are never rewritten, and unreadable configs
+//! fail without creating parent directories.
 
 use std::fs;
 
