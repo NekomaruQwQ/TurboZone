@@ -1,5 +1,4 @@
 use serde::*;
-use educe::Educe;
 use euclid::default::Size2D;
 use schemars::*;
 use smol_str::SmolStr;
@@ -20,42 +19,59 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     value == &T::default()
 }
 
+/// Rules enable centering unless they opt out with `move = false`.
+const fn default_relocate() -> bool { true }
+
+/// Omits `move` from serialized rules when it keeps its default, so a serialized
+/// `false` always survives a round trip.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes fields by reference")]
+const fn is_default_relocate(value: &bool) -> bool { *value == default_relocate() }
+
 /// Complete TurboZone configuration.
 ///
-/// Unknown fields in any part of the configuration are rejected. The engine crate
-/// verifies each rule before use and keeps valid rules with their authored values.
-// Sizes use euclid geometry directly. Its Serde tuple representation preserves
-// authored `[width, height]` arrays; Schemars overrides retain that wire contract
-// and its dimension limits independently of the runtime geometry type.
+/// Unknown fields in any part of the configuration are rejected. The
+/// engine crate verifies each rule before use and keeps valid rules
+/// with their authored values.
+///
+/// Sizes use euclid geometry directly. Its Serde tuple representation
+/// preserves authored `[width, height]` arrays; Schemars overrides retain
+/// that wire contract and its dimension limits independently of the runtime
+/// geometry type.
 #[derive(Debug, Clone)]
 #[derive(Default)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// Rules that match from highest priority to lowest, then by declaration order
-    /// for ties. Invalid rules do not reject the complete configuration.
+    /// Rules that match from highest priority to lowest, then by declaration
+    /// order for ties.
+    ///
+    /// Invalid rules do not reject the complete configuration.
     #[serde(default)]
     pub rules: Vec<Rule>,
 }
 
-/// One rule pairing authored window filters with the actions they enable.
+/// One rule pairing filters with the actions they enable.
 ///
-/// The engine owns verified rules and interprets patterns on demand; presentation
-/// consumes its derived action availability without resolving authored rules.
+/// The engine owns verified rules and interprets patterns on demand;
+/// presentation consumes its derived action availability without resolving
+/// authored rules.
+// `Rule` has no `Default` implementation: a rule needs an authored name, and omitted
+// fields take their defaults only through deserialization, where `move` is true.
 #[derive(Debug, Clone)]
-#[derive(Default)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     // ---- Metadata ----
-    /// Required unique identifier, also used in persistent UI section identity.
+    /// Required unique identifier, also used in persistent UI section
+    /// identity.
+    ///
     /// Runtime validation applies: `^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$`.
     pub name: SmolStr,
 
     // ---- Filters ----
-    /// Higher priorities take precedence; zero is the default.
+    /// Higher priorities win; defaults to zero, with declaration order breaking ties.
     #[serde(default, skip_serializing_if = "is_default")]
     pub priority: i64,
     /// Program filters.
@@ -66,49 +82,54 @@ pub struct Rule {
     pub window: WindowFilter,
 
     // ---- Actions ----
-    /// Relocation controls, currently only the "center" button.
-    #[serde(default, skip_serializing_if = "is_default")]
+    /// Enables moving the window, currently only through the "center" button;
+    /// defaults to true.
+    #[serde(default = "default_relocate", skip_serializing_if = "is_default_relocate")]
     #[serde(rename = "move")]
     pub relocate: bool,
-    /// Resize controls, target, and selector limits.
+    /// Resize options for the window.
     #[serde(default, skip_serializing_if = "is_default")]
     pub resize: ResizeOptions,
 }
 
-/// Complete serialized resize behavior.
+/// Resize behavior: disabled, an exact target, or a size selector.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[derive(Educe)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
-#[educe(Default)]
 #[serde(deny_unknown_fields)]
 #[serde(untagged)]
 pub enum ResizeOptions {
-    /// Resizing disabled or selector enabled without any size filters.
-    #[educe(Default)]
+    /// `false` disables resizing; `true` enables the selector without bounds.
     Boolean(bool),
-    /// Exact target size. The selector is disabled in this mode.
+    /// Exact target size; disables the selector.
     Exact {
-        /// Supported client-area `[width, height]` in physical pixels,
-        /// independent of selector limits.
+        /// Target client-area `[width, height]` in physical pixels.
         #[schemars(with = "[i32; 2]", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
         exact: Size2D<i32>,
     },
-    /// Selector properties with only a default size, no minimum, and
-    /// no maximum.
+    /// Shorthand for a selector with only a default and no bounds.
     SelectorDefault(
         #[schemars(with = "[i32; 2]", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
         Size2D<i32>,
     ),
-    /// Selector properties, including optional default, minimum, and
-    /// maximum sizes.
+    /// Selector with an optional default and inclusive bounds; omitted
+    /// bounds are unrestricted.
     Selector(ResizeSelector),
 }
 
+impl Default for ResizeOptions {
+    fn default() -> Self {
+        Self::Boolean(false)
+    }
+}
+
 impl ResizeOptions {
-    /// Returns the exact target or a selector default within its inclusive bounds.
-    /// Verification rejects rules whose default lies outside those bounds; this query
-    /// still fails closed for manually constructed, unverified values.
+    /// Returns the exact target or a selector default within its inclusive
+    /// bounds.
+    ///
+    /// Verification rejects rules whose default lies outside those bounds;
+    /// this query still fails closed for manually constructed, unverified
+    /// values.
     pub fn primary_size(&self) -> Option<Size2D<i32>> {
         match *self {
             Self::Boolean(_) =>
@@ -124,9 +145,12 @@ impl ResizeOptions {
         }
     }
 
-    /// Returns selector settings for enabled selector modes, synthesizing shorthand.
-    /// The result contains only small optional sizes; no heap storage or cached
-    /// runtime representation is needed. Exact and disabled modes have no selector.
+    /// Returns selector settings for enabled selector modes, synthesizing
+    /// shorthand.
+    ///
+    /// The result contains only small optional sizes; no heap storage or
+    /// cached runtime representation is needed. Exact and disabled modes
+    /// have no selector.
     pub fn selector(&self) -> Option<ResizeSelector> {
         match *self {
             Self::Boolean(false) |
@@ -152,20 +176,29 @@ impl ResizeOptions {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResizeSelector {
-    /// Primary `[width, height]` in physical pixels; rejected if outside min/max.
-    #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+    /// Primary target `[width, height]` in physical pixels; rejected if
+    /// outside min/max.
+    #[schemars(with = "Option<[i32; 2]>")]
+    #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub default: Option<Size2D<i32>>,
-    /// Minimum `[width, height]` for the default and menu choices, in physical pixels.
-    #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+
+    /// Inclusive minimum `[width, height]` for the default and menu
+    /// choices, in physical pixels.
+    #[schemars(with = "Option<[i32; 2]>",)]
+    #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub min: Option<Size2D<i32>>,
-    /// Maximum `[width, height]` for the default and menu choices, in physical pixels;
-    /// rejected if smaller than min on either axis.
-    #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+
+    /// Inclusive maximum `[width, height]` for the default and menu
+    /// choices, in physical pixels; rejected if smaller than min on
+    /// either axis.
+    #[schemars(with = "Option<[i32; 2]>")]
+    #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub max: Option<Size2D<i32>>,
 }
 
 impl ResizeSelector {
-    /// Returns whether a positive size is within all configured selector bounds.
+    /// Returns whether a positive size is within all configured selector
+    /// bounds.
     pub const fn allows_size(&self, size: Size2D<i32>) -> bool {
         if size.width <= 0 || size.height <= 0 {
             return false;
@@ -187,59 +220,66 @@ impl ResizeSelector {
     }
 }
 
-/// Program filters retaining authored patterns for runtime evaluation.
+/// Program filters; every specified pattern must match.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[derive(Default)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProgramFilter {
-    /// Optional case-insensitive filename matcher.
+    /// Matches the program filename case-insensitively.
     pub name: Option<Pattern>,
-    /// Optional case-insensitive path matcher.
+    /// Matches the full program path case-insensitively using forward
+    /// slashes.
     pub path: Option<Pattern>,
 }
 
-/// Window filters retaining authored patterns for runtime evaluation.
+/// Window filters; every specified filter must match.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[derive(Default)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WindowFilter {
-    /// Optional case-sensitive window-title matcher.
+    /// Matches the window title case-sensitively.
     pub title: Option<Pattern>,
-    /// Inclusive minimum client-area `[width, height]` in supported
-    /// physical pixels.
-    #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+
+    /// Matches windows with an inclusive minimum client-area `[width, height]`
+    /// in physical pixels.
+    #[schemars(with = "Option<[i32; 2]>")]
+    #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub min: Option<Size2D<i32>>,
-    /// Inclusive maximum client-area `[width, height]` in supported
-    /// physical pixels.
-    #[schemars(with = "Option<[i32; 2]>", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+
+    /// Matches windows with an inclusive maximum client-area `[width, height]`
+    /// in physical pixels.
+    #[schemars(with = "Option<[i32; 2]>")]
+    #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
     pub max: Option<Size2D<i32>>,
 }
 
-/// An exact string or a conjunction of nonempty literal partial patterns.
+/// String patterns for program and window filters.
+/// Glob patterns and Regexes are planned but not yet supported.
 ///
-/// Authored literals remain unchanged through validation and matching. Callers
-/// choose the case policy for their field; comparisons need no compiled predicates.
+/// Authored literals remain unchanged through validation and matching.
+/// Callers choose the case policy for their field; comparisons need no
+/// compiled predicates.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[derive(schemars::JsonSchema)]
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 #[serde(untagged)]
 pub enum Pattern {
-    /// Exact match against the entire string.
+    /// Matches the exact string.
     Exact(SmolStr),
-    /// Several non-empty partial predicates which are ANDed.
+    /// Matches all of the specified constraints; at least one must be nonempty.
     Partial {
-        /// Required prefix, or an empty string when omitted.
+        /// Literal prefix; empty means omitted.
         #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
         starts_with: SmolStr,
-        /// Required suffix, or an empty string when omitted.
+        /// Literal suffix; empty means omitted.
         #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
         ends_with: SmolStr,
-        /// Required substring, or an empty string when omitted.
+        /// Literal substring; empty means omitted.
         #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
         contains: SmolStr,
     }
@@ -248,37 +288,69 @@ pub enum Pattern {
 impl Pattern {
     /// Matches literal text case-sensitively, ANDing every nonempty partial component.
     ///
-    /// Empty exact strings can match empty input. Entirely empty partial patterns
-    /// fail closed even when a caller constructs one without config verification.
+    /// Empty exact strings can match empty input. Entirely empty partial
+    /// patterns fail closed even when a caller constructs one without config
+    /// verification.
     pub fn matches(&self, input: &str) -> bool {
         match *self {
             Self::Exact(ref pattern) => input == pattern,
-            Self::Partial { ref starts_with, ref ends_with, ref contains } => {
-                !(starts_with.is_empty() && ends_with.is_empty() && contains.is_empty())
-                    && (starts_with.is_empty() || input.starts_with(starts_with.as_str()))
-                    && (ends_with.is_empty() || input.ends_with(ends_with.as_str()))
-                    && (contains.is_empty() || input.contains(contains.as_str()))
+            Self::Partial {
+                ref starts_with,
+                ref ends_with,
+                ref contains,
+            } => {
+                !(
+                    starts_with.is_empty() &&
+                    ends_with.is_empty() &&
+                    contains.is_empty())
+                    && (starts_with.is_empty() ||
+                        input.starts_with(starts_with.as_str()))
+                    && (ends_with.is_empty() ||
+                        input.ends_with(ends_with.as_str()))
+                    && (contains.is_empty() ||
+                        input.contains(contains.as_str()))
             }
         }
     }
 
-    /// Matches using TurboZone's Unicode-aware lowercase conversion on both sides.
+    /// Matches using TurboZone's Unicode-aware lowercase conversion on both
+    /// sides.
     ///
-    /// Convert input once per call and literals only when their predicate is needed.
-    /// Keeping the existing SmolStr conversion preserves matching semantics without
-    /// mutating configured text or substituting ASCII-only or full case folding.
+    /// Convert input once per call and literals only when their predicate is
+    /// needed.
+    ///
+    /// Keeping the existing SmolStr conversion preserves matching semantics
+    /// without mutating configured text or substituting ASCII-only or full
+    /// case folding.
     pub fn matches_ignore_case(&self, input: &str) -> bool {
         let input = input.to_lowercase_smolstr();
         match *self {
-            Self::Exact(ref pattern) => input == pattern.to_lowercase_smolstr(),
-            Self::Partial { ref starts_with, ref ends_with, ref contains } => {
-                !(starts_with.is_empty() && ends_with.is_empty() && contains.is_empty())
-                    && (starts_with.is_empty()
-                        || input.starts_with(starts_with.to_lowercase_smolstr().as_str()))
-                    && (ends_with.is_empty()
-                        || input.ends_with(ends_with.to_lowercase_smolstr().as_str()))
-                    && (contains.is_empty()
-                        || input.contains(contains.to_lowercase_smolstr().as_str()))
+            Self::Exact(ref pattern) =>
+                input == pattern.to_lowercase_smolstr(),
+            Self::Partial {
+                ref starts_with,
+                ref ends_with,
+                ref contains,
+            } => {
+                !(
+                    starts_with.is_empty() &&
+                    ends_with.is_empty() &&
+                    contains.is_empty())
+                    && (starts_with.is_empty() ||
+                        input.starts_with(
+                            starts_with
+                                .to_lowercase_smolstr()
+                                .as_str()))
+                    && (ends_with.is_empty() ||
+                        input.ends_with(
+                            ends_with
+                                .to_lowercase_smolstr()
+                                .as_str()))
+                    && (contains.is_empty() ||
+                        input.contains(
+                            contains
+                                .to_lowercase_smolstr()
+                                .as_str()))
             }
         }
     }

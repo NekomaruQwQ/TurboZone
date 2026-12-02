@@ -1,10 +1,6 @@
-# `turbozone-core`
-/crates/turbozone-core/src/config_parser.rs
-/crates/turbozone-core/src/engine.rs
-/crates/turbozone-core/src/logging.rs
-
 # `turbozone-engine`
-/crates/turbozone-engine/src/
+/crates/turbozone-engine/src/engine.rs
+/crates/turbozone-engine/src/config_parser.rs
 
 # `turbozone-windows`
 /crates/turbozone-windows/src/native.rs

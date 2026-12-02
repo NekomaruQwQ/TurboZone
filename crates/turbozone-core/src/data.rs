@@ -3,36 +3,47 @@ use euclid::default::Rect;
 use euclid::default::Size2D;
 use smol_str::SmolStr;
 
-/// One native side effect accepted from a rendered snapshot.
-///
-/// Actions describe an operation independently of its target. The engine queues each
-/// operation with one handle, preserving ordering and per-target failures. New variants
-/// may be added without presentation crates assuming the complete backend operation set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum WindowAction {
-    /// Centers the live or restored client area in its current monitor work area.
-    Center,
-    /// Sets the client area to an exact positive physical-pixel size.
-    Resize(Size2D<i32>),
-}
-
 /// The current visual state of a native window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[derive(Default)]
 pub enum WindowState {
-    /// The live window uses its normal rectangle.
     #[default]
     Normal,
-    /// The live window is maximized and controls operate on its restored rectangle.
     Maximized,
-    /// The live window is minimized and controls operate on its restored rectangle.
     Minimized,
 }
 
-/// A complete immutable native observation used by classification and rendering.
-/// Failed required queries appear beside their handle in [`crate::Platform::snapshot`].
-#[derive(Debug)]
+/// One native side effect accepted from a rendered snapshot.
+///
+/// Actions describe an operation independently of its target. The engine
+/// queues each operation with a target handle, preserving ordering and
+/// per-target failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WindowAction {
+    /// Centers the live or restored client area in its current monitor
+    /// work area.
+    Center,
+    /// Sets the client area to an exact physical size in pixels.
+    Resize(Size2D<i32>),
+}
+
+/// Distinguishes rule permission from whether an observed target already
+/// satisfies it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowActionState {
+    /// The rule does not permit this action.
+    Disabled,
+    /// The action is permitted and at least one observed target does not
+    /// satisfy it.
+    Enabled,
+    /// Every observed target already satisfies the permitted action.
+    Satisfied,
+}
+
+/// A complete immutable native observation used by classification and
+/// rendering.
+#[derive(Debug, Clone)]
 pub struct WindowInfo<H> {
     /// The native handle identifying the exact enumerated window.
     pub handle: H,
@@ -64,7 +75,6 @@ pub struct WindowInfo<H> {
 }
 
 impl<H> WindowInfo<H> {
-    /// Compares integer client/work-area centers, matching native centering actions.
     pub fn is_centered(&self) -> bool {
         self.content_rect.center() == self.monitor_rect.center()
     }

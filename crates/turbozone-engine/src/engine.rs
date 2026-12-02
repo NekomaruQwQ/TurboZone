@@ -201,13 +201,13 @@ pub fn group_windows<'a, H: 'a>(
 ///
 /// Group satisfaction requires every member; exact targets never expose a selector, and
 /// ResizeOptions omits out-of-bounds defaults from unverified rules without changing them.
-fn action_availability<H>(rule: &Rule, windows: &[&WindowInfo<H>]) -> ActionAvailability {
+fn action_availability<H>(rule: &Rule, windows: &[&WindowInfo<H>]) -> WindowActionAvailability {
     let center = if !rule.relocate {
-        ActionState::Unavailable
+        WindowActionState::Disabled
     } else if windows.iter().all(|window| window.is_centered()) {
-        ActionState::Satisfied
+        WindowActionState::Satisfied
     } else {
-        ActionState::Available
+        WindowActionState::Enabled
     };
     let primary = rule.resize.primary_size().map(|size| ResizeTarget {
         size,
@@ -220,5 +220,5 @@ fn action_availability<H>(rule: &Rule, windows: &[&WindowInfo<H>]) -> ActionAvai
     } else {
         ResizeAvailability::Disabled
     };
-    ActionAvailability { center, resize }
+    WindowActionAvailability { center, resize }
 }

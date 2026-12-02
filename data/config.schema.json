@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Config",
-  "description": "Complete TurboZone configuration.\n\nUnknown fields in any part of the configuration are rejected. The engine crate\nverifies each rule before use and keeps valid rules with their authored values.",
+  "description": "Complete TurboZone configuration.\n\nUnknown fields in any part of the configuration are rejected. The\nengine crate verifies each rule before use and keeps valid rules\nwith their authored values.\n\nSizes use euclid geometry directly. Its Serde tuple representation\npreserves authored `[width, height]` arrays; Schemars overrides retain\nthat wire contract and its dimension limits independently of the runtime\ngeometry type.",
   "type": "object",
   "properties": {
     "rules": {
-      "description": "Rules that match from highest priority to lowest, then by declaration order\nfor ties. Invalid rules do not reject the complete configuration.",
+      "description": "Rules that match from highest priority to lowest, then by declaration\norder for ties.\n\nInvalid rules do not reject the complete configuration.",
       "type": "array",
       "default": [],
       "items": {
@@ -16,26 +16,26 @@
   "additionalProperties": false,
   "$defs": {
     "Pattern": {
-      "description": "An exact string or a conjunction of nonempty literal partial patterns.\n\nAuthored literals remain unchanged through validation and matching. Callers\nchoose the case policy for their field; comparisons need no compiled predicates.",
+      "description": "String patterns for program and window filters.\nGlob patterns and Regexes are planned but not yet supported.\n\nAuthored literals remain unchanged through validation and matching.\nCallers choose the case policy for their field; comparisons need no\ncompiled predicates.",
       "anyOf": [
         {
-          "description": "Exact match against the entire string.",
+          "description": "Matches the exact string.",
           "type": "string"
         },
         {
-          "description": "Several non-empty partial predicates which are ANDed.",
+          "description": "Matches all of the specified constraints; at least one must be nonempty.",
           "type": "object",
           "properties": {
             "contains": {
-              "description": "Required substring, or an empty string when omitted.",
+              "description": "Literal substring; empty means omitted.",
               "type": "string"
             },
             "ends_with": {
-              "description": "Required suffix, or an empty string when omitted.",
+              "description": "Literal suffix; empty means omitted.",
               "type": "string"
             },
             "starts_with": {
-              "description": "Required prefix, or an empty string when omitted.",
+              "description": "Literal prefix; empty means omitted.",
               "type": "string"
             }
           },
@@ -44,11 +44,11 @@
       ]
     },
     "ProgramFilter": {
-      "description": "Program filters retaining authored patterns for runtime evaluation.",
+      "description": "Program filters; every specified pattern must match.",
       "type": "object",
       "properties": {
         "name": {
-          "description": "Optional case-insensitive filename matcher.",
+          "description": "Matches the program filename case-insensitively.",
           "anyOf": [
             {
               "$ref": "#/$defs/Pattern"
@@ -59,7 +59,7 @@
           ]
         },
         "path": {
-          "description": "Optional case-insensitive path matcher.",
+          "description": "Matches the full program path case-insensitively using forward\nslashes.",
           "anyOf": [
             {
               "$ref": "#/$defs/Pattern"
@@ -73,18 +73,18 @@
       "additionalProperties": false
     },
     "ResizeOptions": {
-      "description": "Complete serialized resize behavior.",
+      "description": "Resize behavior: disabled, an exact target, or a size selector.",
       "anyOf": [
         {
-          "description": "Resizing disabled or selector enabled without any size filters.",
+          "description": "`false` disables resizing; `true` enables the selector without bounds.",
           "type": "boolean"
         },
         {
-          "description": "Exact target size. The selector is disabled in this mode.",
+          "description": "Exact target size; disables the selector.",
           "type": "object",
           "properties": {
             "exact": {
-              "description": "Supported client-area `[width, height]` in physical pixels,\nindependent of selector limits.",
+              "description": "Target client-area `[width, height]` in physical pixels.",
               "type": "array",
               "items": {
                 "type": "integer",
@@ -102,7 +102,7 @@
           ]
         },
         {
-          "description": "Selector properties with only a default size, no minimum, and\nno maximum.",
+          "description": "Shorthand for a selector with only a default and no bounds.",
           "type": "array",
           "items": {
             "type": "integer",
@@ -114,7 +114,7 @@
           "minItems": 2
         },
         {
-          "description": "Selector properties, including optional default, minimum, and\nmaximum sizes.",
+          "description": "Selector with an optional default and inclusive bounds; omitted\nbounds are unrestricted.",
           "$ref": "#/$defs/ResizeSelector"
         }
       ]
@@ -124,7 +124,7 @@
       "type": "object",
       "properties": {
         "default": {
-          "description": "Primary `[width, height]` in physical pixels; rejected if outside min/max.",
+          "description": "Primary target `[width, height]` in physical pixels; rejected if\noutside min/max.",
           "type": [
             "array",
             "null"
@@ -139,7 +139,7 @@
           "minItems": 2
         },
         "max": {
-          "description": "Maximum `[width, height]` for the default and menu choices, in physical pixels;\nrejected if smaller than min on either axis.",
+          "description": "Inclusive maximum `[width, height]` for the default and menu\nchoices, in physical pixels; rejected if smaller than min on\neither axis.",
           "type": [
             "array",
             "null"
@@ -154,7 +154,7 @@
           "minItems": 2
         },
         "min": {
-          "description": "Minimum `[width, height]` for the default and menu choices, in physical pixels.",
+          "description": "Inclusive minimum `[width, height]` for the default and menu\nchoices, in physical pixels.",
           "type": [
             "array",
             "null"
@@ -172,19 +172,19 @@
       "additionalProperties": false
     },
     "Rule": {
-      "description": "One rule pairing authored window filters with the actions they enable.\n\nThe engine owns verified rules and interprets patterns on demand; presentation\nconsumes its derived action availability without resolving authored rules.",
+      "description": "One rule pairing filters with the actions they enable.\n\nThe engine owns verified rules and interprets patterns on demand;\npresentation consumes its derived action availability without resolving\nauthored rules.",
       "type": "object",
       "properties": {
         "move": {
-          "description": "Relocation controls, currently only the \"center\" button.",
+          "description": "Enables moving the window, currently only through the \"center\" button;\ndefaults to true.",
           "type": "boolean"
         },
         "name": {
-          "description": "Required unique identifier, also used in persistent UI section identity.\nRuntime validation applies: `^[a-z0-9_-]+(?:\\.[a-z0-9_-]+)*$`.",
+          "description": "Required unique identifier, also used in persistent UI section\nidentity.\n\nRuntime validation applies: `^[a-z0-9_-]+(?:\\.[a-z0-9_-]+)*$`.",
           "type": "string"
         },
         "priority": {
-          "description": "Higher priorities take precedence; zero is the default.",
+          "description": "Higher priorities win; defaults to zero, with declaration order breaking ties.",
           "type": "integer",
           "format": "int64"
         },
@@ -193,7 +193,7 @@
           "$ref": "#/$defs/ProgramFilter"
         },
         "resize": {
-          "description": "Resize controls, target, and selector limits.",
+          "description": "Resize options for the window.",
           "$ref": "#/$defs/ResizeOptions"
         },
         "window": {
@@ -207,11 +207,11 @@
       ]
     },
     "WindowFilter": {
-      "description": "Window filters retaining authored patterns for runtime evaluation.",
+      "description": "Window filters; every specified filter must match.",
       "type": "object",
       "properties": {
         "max": {
-          "description": "Inclusive maximum client-area `[width, height]` in supported\nphysical pixels.",
+          "description": "Matches windows with an inclusive maximum client-area `[width, height]`\nin physical pixels.",
           "type": [
             "array",
             "null"
@@ -226,7 +226,7 @@
           "minItems": 2
         },
         "min": {
-          "description": "Inclusive minimum client-area `[width, height]` in supported\nphysical pixels.",
+          "description": "Matches windows with an inclusive minimum client-area `[width, height]`\nin physical pixels.",
           "type": [
             "array",
             "null"
@@ -241,7 +241,7 @@
           "minItems": 2
         },
         "title": {
-          "description": "Optional case-sensitive window-title matcher.",
+          "description": "Matches the window title case-sensitively.",
           "anyOf": [
             {
               "$ref": "#/$defs/Pattern"

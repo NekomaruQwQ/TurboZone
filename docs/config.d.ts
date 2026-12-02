@@ -6,12 +6,13 @@ export type Size = [width: number, height: number];
  * Unknown fields in any part of the configuration are rejected. */
 export interface Config {
     /**
-     * Rules that matches from highest priority to lowest, and then
-     * by declaration order for ties.
+     * Rules that match from highest priority to lowest, then by
+     * declaration order for ties.
      * Invalid rules do not reject the complete configuration. */
     rules?: Rule[];
 }
 
+/** One rule pairing filters with the actions they enable. */
 export interface Rule {
     /**
      * Required unique identifier, also used in persistent UI section
@@ -24,40 +25,51 @@ export interface Rule {
      * breaking ties. */
     priority?: number;
 
+    /** Program filters. */
     program?: ProgramFilter;
+    /** Window filters. */
     window?: WindowFilter;
 
-    /** Enables moving for the window. */
+    /**
+     * Enables moving the window, currently only through the "center"
+     * button; defaults to true. */
     move?: boolean;
     /** Resize options for the window. */
     resize?: ResizeOptions;
 }
 
+/** Resize behavior: disabled, an exact target, or a size selector. */
 export type ResizeOptions =
+    /** `false` disables resizing; `true` enables the selector without bounds. */
     | boolean
+    /** Shorthand for a selector with only a default and no bounds. */
     | Size
+    /** Exact target size; disables the selector. */
     | { exact: Size; }
+    /**
+     * Selector with an optional default and inclusive bounds; omitted
+     * bounds are unrestricted. */
     | {
         /** Primary target; rejected if outside min/max. */
         default?: Size;
         /** Inclusive minimum for the default and menu choices. */
         min?: Size;
         /** Inclusive maximum for the default and menu choices;
-         * rejected if smaller than min. */
+         * rejected if smaller than min on either axis. */
         max?: Size;
     };
 
-/** Program filters shared by serialization and direct matching. */
+/** Program filters; every specified pattern must match. */
 export interface ProgramFilter {
-    /** Matches the case-insensitive program filename. */
+    /** Matches the program filename case-insensitively. */
     name?: Pattern;
-    /** Matches the case-insensitive program path using forward slashes. */
+    /** Matches the full program path case-insensitively, using forward slashes. */
     path?: Pattern;
 }
 
-/** Window filters shared by serialization and direct matching. */
+/** Window filters; every specified filter must match. */
 export interface WindowFilter {
-    /** Matches the case-sensitive window title. */
+    /** Matches the window title case-sensitively. */
     title?: Pattern;
     /** Matches windows with an inclusive minimum client-area size. */
     min?: Size;
@@ -71,7 +83,7 @@ export interface WindowFilter {
 export type Pattern =
     /** Matches the exact string. */
     | string
-    /** Matches all of the specified constraints. */
+    /** Matches all of the specified constraints; at least one must be nonempty. */
     | {
         /** Literal prefix; empty means omitted. */
         starts_with?: string;

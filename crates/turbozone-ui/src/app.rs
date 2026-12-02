@@ -209,7 +209,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         ui.add(Label::new(RichText::new(group.program.path.as_str()).weak()).truncate());
         ui.add_space(4.0);
 
-        if group.actions.center != ActionState::Unavailable ||
+        if group.actions.center != WindowActionState::Disabled ||
             group.actions.resize != ResizeAvailability::Disabled {
             ui.horizontal(|ui| {
                 Self::action_ui(ui, &group.actions, &mut |action| {
@@ -255,12 +255,12 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
     /// Maps explicit action states to widgets without interpreting authored rules.
     fn action_ui<F: FnMut(WindowAction)>(
         ui: &mut Ui,
-        actions: &ActionAvailability,
+        actions: &WindowActionAvailability,
         action_callback: &mut F) {
-        if actions.center != ActionState::Unavailable {
+        if actions.center != WindowActionState::Disabled {
             ui.weak("POSITION");
-            let icon = if actions.center == ActionState::Satisfied { CHAR_CHECK } else { CHAR_EMPTY };
-            ui.add_enabled_ui(actions.center == ActionState::Available, |ui| {
+            let icon = if actions.center == WindowActionState::Satisfied { CHAR_CHECK } else { CHAR_EMPTY };
+            ui.add_enabled_ui(actions.center == WindowActionState::Enabled, |ui| {
                 Button::new(format!("{icon} CENTER"))
                     .pipe(|button| ui.add_sized((80.0, 16.0), button))
                     .clicked()

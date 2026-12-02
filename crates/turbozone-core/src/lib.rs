@@ -10,11 +10,10 @@ pub mod util {
 
 mod config;
 mod data;
+mod platform;
+mod engine;
+
 pub use config::*;
 pub use data::*;
-
-mod platform;
 pub use platform::*;
-
-mod engine;
 pub use engine::*;

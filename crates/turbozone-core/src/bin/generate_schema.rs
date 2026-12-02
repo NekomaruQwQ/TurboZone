@@ -15,12 +15,11 @@ fn main() {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..");
-
-    generate_schema_of::<turbozone_core::Config>(
+    let config_schema_path =
         workspace_root
             .join("data")
-            .join("config.schema.json")
-            .as_path())
+            .join("config.schema.json");
+    generate_schema_of::<turbozone_core::Config>(&config_schema_path)
         .expect("failed to generate schema for turbozone_core::Config");
 }
 
