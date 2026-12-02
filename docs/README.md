@@ -63,9 +63,17 @@ TurboZone assumes a terminal is available. The Windows binary installs
 Diagnostics omit TOML source excerpts. Per-window and action failures use the backend handle's
 best-effort Display identity and the full contextual error chain. Windows Display includes the
 native hex identity and an escaped current title when available; it does not promise a historical
-title or executable path. Repeated snapshot failures are compared with the immediately preceding
-snapshot. Recovery, disappearance, or an enumeration outage breaks per-window dedup history.
-Enumeration failures also compare complete chains, including nested causes. User-requested action
+title or executable path. Captured and Display titles both come from live
+[`GetWindowTextW`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowtextw)
+reads, which send `WM_GETTEXT` to windows owned by the calling process and can block on an
+unresponsive one; this native limitation is inherited rather than guarded.
+
+Repeated snapshot failures are compared with the immediately preceding snapshot. Per-window
+failures are keyed by native handle identity and compare complete rendered chains (`{error:#}`),
+so a changed title never makes an error new, while distinct error types with identical rendered
+chains are indistinguishable. Enumeration failures compare complete chains the same way, including
+nested causes. Recovery, disappearance, or an enumeration outage breaks per-window dedup history
+without logging a recovery, so a recurring failure is reported again. User-requested action
 failures are always logged. The UI displays current snapshot errors even when logging is disabled.
 
 ## Actions and resize modes
@@ -145,7 +153,8 @@ persisted bytes remain unchanged.
 
 `Platform::snapshot()` returns `anyhow::Result<Vec<(H, anyhow::Result<WindowInfo<H>>)>>`.
 The vector retains successful and failed captures together in backend enumeration order.
-Each included handle occurs exactly once; on success, the tuple handle equals `WindowInfo.handle`.
+A hash map would discard that order, and an insertion-ordered map would add a dependency to a
+purely sequential capture flow. Each included handle occurs exactly once; on success, the tuple handle equals `WindowInfo.handle`.
 Unmatched successful windows remain in raw state because matching is a derived query.
 
 The outer error invalidates the entire enumeration. An inner error retains the original cause
@@ -296,7 +305,8 @@ failures are always logged and do not abort actions for the remaining targets.
 The four-method `Engine<P>` contract exposes update, view, queue, and pending-action status.
 Raw snapshot and rule inspection remain inherent EngineImpl methods. Views derive per-window
 and group action permission and satisfaction using core value methods. A group is satisfied only
-when every member is satisfied; group commands retain all rendered members in order. Exact mode
+when every member is satisfied; because groups are never empty, satisfaction cannot hold
+vacuously. Group commands retain all rendered members in order. Exact mode
 has no selector. The UI keeps its preset catalog and uses supplied ResizeSelector bounds to filter menu entries.
 
 ## Verification
