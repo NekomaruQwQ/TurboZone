@@ -10,7 +10,7 @@
 /crates/turbozone-ui/src/config.rs
 
 # `turbozone`
-/crates/turbozone/src/main.rs
+/crates/turbozone/src/config.rs
 
 # Tests are maintained exclusively by agents
 tests/

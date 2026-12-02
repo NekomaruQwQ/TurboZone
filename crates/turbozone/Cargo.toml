@@ -1,22 +1,22 @@
 [package]
 name = "turbozone"
+default-run = "turbozone"
 version = { workspace = true }
 edition = { workspace = true }
 license = { workspace = true }
 publish = { workspace = true }
 
-default-run = "turbozone"
-
 [lints]
 workspace = true
 
 [dependencies]
-turbozone-engine = { path = "../turbozone-engine" }
-turbozone-core = { path = "../turbozone-core" }
-turbozone-windows = { path = "../turbozone-windows" }
-turbozone-ui = { path = "../turbozone-ui" }
+turbozone-core = { workspace = true }
+turbozone-engine = { workspace = true }
+turbozone-ui = { workspace = true }
+turbozone-windows = { workspace = true }
 
 anyhow = { workspace = true }
+deps = { workspace = true }
 eframe = { workspace = true }
 egui = { workspace = true }
 euclid = { workspace = true }
@@ -26,3 +26,4 @@ tap = { workspace = true }
 
 clap = { version = "4.6.7", features = ["derive", "env"] }
 pretty_env_logger = "0.5.0"
+native-dialog = { version = "0.9.7", features = ["windows_visual_styles"] }

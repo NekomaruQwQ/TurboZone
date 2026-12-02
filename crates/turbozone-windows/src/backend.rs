@@ -76,12 +76,12 @@ struct SnapshotContext<'a> {
 #[derive(Debug, Clone)]
 #[derive(Default)]
 #[non_exhaustive]
-pub struct Backend {
+pub struct Platform {
     next_seq: u64,
     program_cache: ProgramCache,
 }
 
-impl CorePlatform for Backend {
+impl CorePlatform for Platform {
     type Window = Handle<HWND>;
 
     fn snapshot(&mut self) -> Result<Vec<(Self::Window, Result<WindowInfo>)>> {

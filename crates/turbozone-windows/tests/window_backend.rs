@@ -7,7 +7,7 @@
 
 use euclid::default::Size2D;
 use turbozone_core::{Platform as _, WindowAction, WindowInfo};
-use turbozone_windows::{Backend, Handle, NativeError};
+use turbozone_windows::{Platform, Handle, NativeError};
 use windows::Win32::Foundation::{E_INVALIDARG, HWND};
 
 #[path = "support/test_window.rs"]
@@ -26,7 +26,7 @@ fn snapshot_uses_program_name_when_executable_has_no_description() {
 #[test]
 fn snapshot_excludes_empty_titles_and_recovers_when_the_title_returns() {
     let window = TestWindow::visible_offscreen();
-    let mut backend = Backend::default();
+    let mut backend = Platform::default();
     assert!(backend.snapshot().unwrap().iter().any(|&(handle, _)| handle == window.handle()));
     // SAFETY: The fixture owns this window on the calling thread.
     unsafe {
@@ -61,7 +61,7 @@ fn resize_action_preserves_integer_center_and_sets_exact_client_size() {
     let before = window.content_rect();
     let target = Size2D::new(641, 481);
 
-    Backend::default().perform(window.handle(), WindowAction::Resize(target)).unwrap();
+    Platform::default().perform(window.handle(), WindowAction::Resize(target)).unwrap();
     let resized = window.content_rect();
 
     assert_eq!((resized.center(), resized.size), (before.center(), target));
@@ -70,7 +70,7 @@ fn resize_action_preserves_integer_center_and_sets_exact_client_size() {
 #[test]
 fn oversized_resize_retains_the_native_invalid_argument_error() {
     let window = TestWindow::hidden();
-    let error = Backend::default()
+    let error = Platform::default()
         .perform(window.handle(), WindowAction::Resize(Size2D::new(i32::MAX, 100)))
         .unwrap_err();
 
@@ -106,7 +106,7 @@ fn handle_display_escapes_control_characters_without_losing_unicode() {
 
 /// Inspect the fixture failure explicitly; unrelated desktop windows may fail normally.
 fn capture(window: &TestWindow) -> WindowInfo<Handle<HWND>> {
-    let snapshot = Backend::default().snapshot().unwrap();
+    let snapshot = Platform::default().snapshot().unwrap();
     let (handle, result) = snapshot.into_iter()
         .find(|&(handle, _)| handle == window.handle())
         .expect("snapshot must retain the fixture window");

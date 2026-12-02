@@ -94,6 +94,12 @@ impl<E: Engine<P>, P: Platform> eframe::App for App<E, P> {
     }
 }
 
+impl<E: 'static + Engine<P>, P: 'static + Platform> App<E, P> {
+    pub fn into_dyn_app(self: Box<Self>) -> Box<dyn eframe::App> {
+        self
+    }
+}
+
 impl<E: Engine<P>, P: Platform> App<E, P> {
     /// Takes ownership of an application service and performs its initial update.
     pub fn new(engine: E) -> Self {

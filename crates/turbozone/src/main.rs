@@ -1,99 +1,98 @@
-//! Entry point of TurboZone for Windows.
+use turbozone::config::load_config;
+use turbozone_windows::dpi::set_dpi_awareness_per_monitor_v2;
 
-use std::io;
-use std::path::PathBuf;
+use deps::prelude::*;
 
 use clap::Parser as _;
-use tap::prelude::*;
-
+use eframe::egui::*;
 use eframe::NativeOptions;
-use eframe::egui;
-use egui::*;
 
-/// Composition binds the native adapter to the engine; UI consumes only core contracts.
-type NativeEngine = turbozone_engine::EngineImpl<turbozone_windows::Backend>;
-type App = turbozone_ui::app::App<NativeEngine, turbozone_windows::Backend>;
+type Platform =
+    turbozone_windows::Platform;
+type Engine =
+    turbozone_engine::EngineImpl<Platform>;
+type App =
+    turbozone_ui::app::App<Engine, Platform>;
 
-/// Command line of the executable, whose only input is the config location.
-///
-/// Path selection belongs to the composition root; the loader receives only
-/// the resolved absolute path. Clap reads `TURBOZONE_CONFIG` only when
-/// `--config` is absent and rejects an empty value from either source. The
-/// explicit `about` keeps these maintainer notes out of `--help`.
 #[derive(clap::Parser)]
-#[command(
-    version,
-    about = "Rule-driven window centering and resizing",
-    long_about = None)]
-struct Cli {
-    /// Configuration file; a relative path resolves against the working
-    /// directory [default: TurboZone.toml beside the executable].
+#[command(about = "Rule-driven window centering and resizing tool")]
+#[command(version, long_about = None)]
+struct Args {
+    /// Path to the configuration file. If omitted, a dialog is shown to
+    /// select it.
     #[arg(short, long, value_name = "PATH", env = "TURBOZONE_CONFIG")]
     config: Option<PathBuf>,
 }
 
+fn show_config_dialog() -> PathBuf {
+    native_dialog::DialogBuilder::file()
+        .set_title("Select a config file for TurboZone")
+        .add_filter("TOML File", ["toml"])
+        .open_single_file()
+        .show()
+        .expect("failed to show dialog")
+        .expect("no config file selected")
+}
+
 fn main() {
-    let cli = Cli::parse();
     pretty_env_logger::init();
 
-    let config_path =
-        select_config_path(cli.config)
-            .expect("failed to resolve configuration path");
+    if let Err(err) = set_dpi_awareness_per_monitor_v2() {
+        log::warn!("failed to set per-monitor DPI awareness: {err}");
+    }
+
+    let Args { config } = Args::parse();
+
     let config =
-        turbozone::config::load_config(&config_path)
+        load_config(&config.unwrap_or_else(show_config_dialog))
             .expect("failed to load configuration file");
+
     let options =
         NativeOptions {
             viewport: App::viewport(),
             centered: true,
-            ..NativeOptions::default()
+            ..default()
         };
+
     let result =
         eframe::run_native("TurboZone", options, Box::new(move |cc| {
-            setup_fonts(&cc.egui_ctx);
             App::setup_egui(&cc.egui_ctx);
-            Ok(Box::new(App::new(NativeEngine::new(config, <_>::default()))))
+            FontDefinitions::default()
+                .tap_mut(setup_fonts)
+                .pipe(|fonts| cc.egui_ctx.set_fonts(fonts));
+            Platform::default()
+                .pipe(|platform| Engine::new(config, platform))
+                .pipe(App::new)
+                .pipe(Box::new)
+                .pipe(App::into_dyn_app)
+                .pipe(Ok)
         }));
 
     result.expect("failed to start eframe application");
 }
 
-/// Resolves the selected override or default into an absolute config path.
-///
-/// Overrides resolve lexically against the working directory, matching how a
-/// typed path is read, without requiring the file to exist yet. The default
-/// depends only on the executable's location, never on the working directory
-/// or the user profile.
-fn select_config_path(config: Option<PathBuf>) -> io::Result<PathBuf> {
-    match config {
-        Some(path) => std::path::absolute(path),
-        None => Ok(std::env::current_exe()?.with_file_name("TurboZone.toml")),
-    }
-}
+const CJK_FONT_NAME: &str = "msyahei_ui";
+const CJK_FONT_PATH: &str = "C:/Windows/Fonts/msyh.ttc";
 
-fn setup_fonts(egui: &Context) {
-    use std::sync::Arc;
-    let mut fonts = FontDefinitions::default();
+fn setup_fonts(fonts: &mut FontDefinitions) {
+    let Ok(font_data) = ({
+        std::fs::read(CJK_FONT_PATH).tap_err(|err| {
+            log::warn!("failed to load font '{CJK_FONT_PATH}': {err}");
+        })
+    }) else { return };
 
-    match std::fs::read("C:/Windows/Fonts/msyh.ttc") {
-        Ok(bytes) => {
-            fonts
-                .font_data
-                .insert(
-                    String::from("msyahei_ui"),
-                    FontData::from_owned(bytes)
-                        .tap_mut(|font| font.index = 1)
-                        .pipe(Arc::new));
-            fonts
-                .families
-                .entry(FontFamily::Proportional)
-                .or_default()
-                .push("msyahei_ui".to_owned());
+    let font_data =
+        font_data
+            .pipe(FontData::from_owned)
+            .tap_mut(|font| font.index = 1)
+            .pipe(Arc::new);
 
-        },
-        Err(err) =>
-            log::warn!("failed to load font 'Microsoft YaHei UI': {err}"),
-    }
-
-    egui.set_fonts(fonts);
+    fonts
+        .font_data
+        .insert(CJK_FONT_NAME.into(), font_data);
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .push(CJK_FONT_NAME.into());
 }

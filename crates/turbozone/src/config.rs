@@ -1,8 +1,9 @@
-//! Startup-only filesystem operations for an explicitly supplied absolute config path.
+//! Startup-only filesystem operations for an explicitly supplied config path.
 //!
-//! The composition root owns path selection. Rejecting relative paths keeps the loader
-//! independent of process working directories. Schema generation remains an explicit
-//! development task rather than a startup side effect.
+//! The composition root owns path selection. Relative paths reach the
+//! filesystem unchanged, so they resolve against the process working directory.
+//! Schema generation remains an explicit development task rather than a startup
+//! side effect.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
@@ -15,16 +16,14 @@ use turbozone_core::Rule;
 const CONFIG_SCHEMA_URL: &str =
     "https://raw.githubusercontent.com/NekomaruQwQ/TurboZone/refs/heads/main/data/config.schema.json";
 
-/// Creates a missing config at the selected absolute path and loads its valid rules.
+/// Creates a missing config at the selected path and loads its valid rules.
 ///
-/// Relative paths are rejected so the loader never consults the working
-/// directory; the composition root resolves user-supplied paths first.
-/// Existing config bytes are never modified. Unreadable configs and invalid
-/// documents are fatal; the engine parser logs and skips individual invalid
-/// rules without writing back to the file. Parent directories must exist.
+/// Diagnostics name the path as supplied. Existing config bytes are never
+/// modified. Unreadable configs and invalid documents are fatal; the engine
+/// parser logs and skips individual invalid rules without writing back to the
+/// file. Parent directories must exist.
 pub fn load_config(path: &Path) -> Result<Vec<Rule>> {
     anyhow::ensure!(!path.is_empty(), "configuration path must not be empty");
-    anyhow::ensure!(path.is_absolute(), "configuration path must be absolute");
     anyhow::ensure!(path.file_name().is_some(), "configuration path must name a file");
     log::info!("config_path: {}", path.display());
 

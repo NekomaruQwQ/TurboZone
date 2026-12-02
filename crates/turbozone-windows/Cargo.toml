@@ -8,13 +8,11 @@ license = { workspace = true }
 workspace = true
 
 [dependencies]
-turbozone-core = { path = "../turbozone-core" }
+turbozone-core = { workspace = true }
 
 anyhow = { workspace = true }
 euclid = { workspace = true }
 smol_str = { workspace = true }
-
-# log = { workspace = true }
 
 win32-version-info = "0.3.0"
 

@@ -8,12 +8,10 @@ license = { workspace = true }
 workspace = true
 
 [dependencies]
-turbozone-core = { path = "../turbozone-core" }
+turbozone-core = { workspace = true }
 
 eframe = { workspace = true }
 egui = { workspace = true }
 euclid = { workspace = true }
 smol_str = { workspace = true }
 tap = { workspace = true }
-
-# egui_phosphor_icons = "0.5.0"
