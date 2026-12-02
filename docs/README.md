@@ -5,14 +5,14 @@
 TurboZone is rule-driven, without configurable groups or rule inheritance.
 The Rust config types define the accepted structure. An explicit generator binary produces the
 canonical schema referenced by configs for [editor completion and validation](Schema.md).
-[config.d.ts](config.d.ts) illustrates the shared configuration types; [config.example.toml](config.example.toml) is a validated example.
+[config.d.ts](config.d.ts) illustrates the shared configuration types; [data/config.toml](../data/config.toml) is a validated sample.
 
 Each `Rule` contains:
 
 1. A required unique `name`; UI group headings show it.
 2. `program` and `window` filters containing authored `Pattern` values.
 3. A `priority` that defaults to zero.
-4. A `move` centering permission that defaults to false (`relocate` in Rust).
+4. A `move` centering permission that defaults to true (`relocate` in Rust).
 5. A `resize` option that defaults to false (`ResizeOptions` in Rust).
 
 Rule names are plain strings validated as lowercase TOML-style dotted bare keys, such as
@@ -70,8 +70,8 @@ failures are always logged. The UI displays current snapshot errors even when lo
 
 ## Actions and resize modes
 
-`move = true` enables centering the controllable client area in its monitor's work area.
-False or omission disables centering.
+`move` enables centering the controllable client area in its monitor's work area. It defaults
+to true, so every matched group offers centering unless its rule sets `move = false`.
 
 `ResizeOptions` is an untagged union:
 
@@ -310,7 +310,7 @@ They cover document rejection and per-rule recovery, private-safe parser diagnos
 resize-form table, mixed-form rejection, inclusive per-axis bounds, rule-name grammar,
 duplicate names, the TOML fixed-array quirk, Unicode-lowercase and field-specific case policy,
 priority ties, grouping identity and order, non-normalizing verification, and schema/runtime
-agreement on dimension limits. The TOML example is parsed and verified by an engine regression test.
+agreement on dimension limits. The sample `data/config.toml` is parsed and verified by an engine regression test.
 
 Core tests cover the generic cache's hit refresh and eviction boundary. Windows-specific
 program-cache identity and its 600-tick retention policy do not have direct instrumentation.

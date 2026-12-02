@@ -239,14 +239,16 @@ fn size_bounds_are_inclusive() {
     }
 }
 
+/// The checked-in sample is the user-facing reference config, so every rule in it
+/// must survive the same per-rule recovery that would otherwise skip it silently.
 #[test]
-fn documented_example_validates() {
-    let config = parse_config(include_str!("../../../docs/config.example.toml"))
-        .expect("documented example must deserialize");
+fn sample_config_validates() {
+    let config = parse_config(include_str!("../../../data/config.toml"))
+        .expect("sample config must deserialize");
     assert_eq!(
         names(&config),
-        ["vscode.main", "tool.selector-only", "tool.exact", "tool.read-only"],
-        "every documented rule must validate");
+        ["default", "vscode", "edge", "edge.chatgpt"],
+        "every sample rule must validate");
 }
 
 /// Exact targets and selector fields stay mutually exclusive inside the untagged union,

@@ -48,7 +48,7 @@ cargo run --release -p turbozone-core --bin generate_schema --locked
    resize.exact = [1440, 900]
    ```
 
-The [example configuration](config.example.toml) references the canonical schema on the main
+The [sample configuration](../data/config.toml) references the canonical schema on the main
 branch. Editor validation therefore requires access to that URL. Do not add a `$schema` TOML key:
 unknown top-level fields are fatal; `#:schema` is a comment understood by the editor.
 
