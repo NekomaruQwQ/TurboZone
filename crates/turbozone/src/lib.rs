@@ -2,6 +2,6 @@
 //!
 //! Explicit paths keep config filesystem operations independently testable
 //! while the binary selects the config path from its command line,
-//! environment, or executable location and constructs the engine and UI.
+//! environment, or a file dialog and constructs the engine and UI.
 
 pub mod config;

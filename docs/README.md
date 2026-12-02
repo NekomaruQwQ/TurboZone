@@ -45,14 +45,23 @@ Program lowercase conversion occurs only in matching.
 
 ## Startup and diagnostics
 
-1. Select `-c`/`--config <PATH>`, else `TURBOZONE_CONFIG`, else `TurboZone.toml` in the
-   executable's directory. Overrides resolve lexically against the working directory; empty
-   values and unknown arguments are clap usage errors. The loader requires an absolute file
-   path and rejects empty or relative paths before filesystem access.
-2. Leave existing config bytes untouched, including comments, schema directives, BOM, and line
+1. Request per-monitor-v2 DPI awareness through `turbozone_windows::dpi` before the config
+   dialog or any window exists. The first successful request fixes the process mode, so the
+   dialog, the eframe window, and backend geometry all use physical pixels; winit's own later
+   request is refused and ignored. When Windows has already fixed the mode, such as under a
+   compatibility high-DPI override, TurboZone's request is refused too; startup logs a warning
+   and continues in that mode, where geometry on monitors whose DPI differs from the system
+   DPI may not be physical pixels.
+2. Select `-c`/`--config <PATH>`, else `TURBOZONE_CONFIG`, else ask through a native
+   open-file dialog filtered to `.toml` files. Overrides reach the loader unchanged, so
+   filesystem access resolves relative paths against the working directory and diagnostics
+   name them as given; empty values and unknown arguments are clap usage errors. Cancelling
+   the dialog, or failing to show it, exits nonzero before the UI opens. The loader rejects
+   empty paths and paths without a file name before filesystem access.
+3. Leave existing config bytes untouched, including comments, schema directives, BOM, and line
    endings. Create a missing file exclusively with only the canonical remote `#:schema` comment.
    Parent directories must already exist. Concurrent creation never authorizes overwriting the file.
-3. Parse and verify via `turbozone-engine`, logging a document error or each skipped rule, then
+4. Parse and verify via `turbozone-engine`, logging a document error or each skipped rule, then
    launch the UI with the valid source-ordered `Rule` values owned directly by `EngineImpl`.
 
 Unreadable config, creation failure, and document-level errors exit nonzero before the UI opens.
@@ -190,7 +199,7 @@ shared by process ID so multiple windows from one process issue only one path qu
 snapshot. Both caches are discarded when the call returns: monitor work areas may change, monitors
 may disappear, and process IDs may be reused.
 
-The Windows `Backend` separately caches complete program results by the exact native `OsString`
+The Windows `Platform` separately caches complete program results by the exact native `OsString`
 path. It does not case-fold or normalize separators for cache identity. Successful entries share an
 immutable `Rc<ProgramInfo>`; deterministic path-conversion failures can occupy the same cache.
 Missing, empty, or unreadable version metadata produces a successful program detail whose display
@@ -299,8 +308,8 @@ failures are always logged and do not abort actions for the remaining targets.
    raw snapshot lifecycle, and logging policy. It depends only on core and supporting libraries.
 3. `turbozone-ui/src/`: generic `App<E, P>`, app-owned scheduling, and egui presentation. Production code and tests have no dependency on the engine crate.
 4. `turbozone-windows/src/`: native handles, snapshot adaptation and caching, geometry queries,
-   and the concrete Windows Backend implementing Platform. Native behavior remains behind this boundary.
-5. `turbozone/src/`: Windows composition root, command line, logger, config filesystem loading/path selection, and construction of
+   process DPI awareness, and the concrete `turbozone_windows::Platform` implementing the core Platform contract. Native behavior remains behind this boundary.
+5. `turbozone/src/`: Windows composition root, command line, config file dialog, logger, config filesystem loading/path selection, and construction of
    EngineImpl followed by App. App receives an existing engine instead of constructing it.
 
 The four-method `Engine<P>` contract exposes update, view, queue, and pending-action status.
@@ -336,7 +345,8 @@ Startup loader tests live with the `turbozone` composition root, use fixture-own
 cover config creation, byte preservation, and read failures without parent-directory creation.
 Process-level tests spawn the built executable against invalid configs, so it exits before the
 UI opens, and cover flag-over-environment precedence, working-directory resolution of
-overrides, and the executable-directory default. GUI launch is not automated.
+overrides, and continued startup when a compatibility layer refuses the DPI-awareness request.
+The file-dialog fallback and GUI launch need a person and are not automated.
 
 Engine orchestration, logging deduplication, and UI rendering, interaction, and pacing have no
 committed tests; changes there are validated with temporary scaffolding. Verification uses

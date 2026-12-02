@@ -7,16 +7,16 @@ declarations in this directory are illustrative, not generator input.
 ## Config source
 
 The executable reads `-c`/`--config <PATH>`, else the `TURBOZONE_CONFIG` environment
-variable, else `TurboZone.toml` beside the executable. Relative override paths resolve against
-the working directory; the default does not depend on it. A bare `cargo run` therefore uses
-`target/release/TurboZone.toml`; during development, name a config explicitly:
+variable; relative paths resolve against the working directory. Without either, it asks for a
+file through a native open-file dialog, and cancelling exits before the UI opens. During
+development, name a config explicitly to skip the dialog:
 
 ```sh
 cargo run --release -p turbozone -- --config data/config.toml
 ```
 
-Parent directories must already exist, and the app creates only the config file itself when it
-is missing. Existing files, including the sample, are never rewritten.
+Parent directories must already exist, and the app creates only the config file itself when an
+override names a missing file. Existing files, including the sample, are never rewritten.
 
 Startup never generates or updates schemas. Maintainers regenerate the checked-in canonical schema
 explicitly from the repository root:

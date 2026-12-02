@@ -51,7 +51,7 @@ windows named Program Manager, and the program-description fallback. Native acti
 cover odd-size resize centering and preserved native causes. Failed-capture/filter
 combinations and synthetic Explorer executable identities cannot be injected
 deterministically through public snapshots; no private test seam exists to manufacture
-those states. Backend cache layout and eviction bookkeeping remain internal mechanisms;
+those states. Windows platform cache layout and eviction bookkeeping remain internal mechanisms;
 generic Cache behavior is tested separately through hit refresh and the eviction boundary.
 
 ## Isolation and maintenance
