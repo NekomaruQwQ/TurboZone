@@ -1,3 +1,9 @@
+//! Guards agreement between the editor-facing schema and runtime verification.
+//!
+//! Dimension limits are declared twice: as Schemars range annotations on the config types and
+//! as checks in the engine verifier. Every size field must accept and reject the same values
+//! at both limits on each axis, so editors never approve a config that startup would skip.
+
 use euclid::default::Size2D;
 use turbozone_core::*;
 use turbozone_engine::config_parser::*;

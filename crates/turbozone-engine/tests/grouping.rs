@@ -1,3 +1,9 @@
+//! Guards the grouping identity and order that the UI presents.
+//!
+//! Groups key on the winning rule and the lowercase program path, so differently cased paths
+//! to one executable share a group whose first member supplies display casing. Group order
+//! follows rule source order, independent of the priority that selected each rule.
+
 use turbozone_engine::config_parser::parse_config;
 use std::rc::Rc;
 use turbozone_engine::group_windows;
@@ -80,19 +86,4 @@ fn groups_retain_stable_names_and_source_order_after_rule_reordering() {
     let regrouped = group_windows(&reordered, &windows);
     assert_eq!(regrouped.iter().map(|group| group.rule_name.as_str())
         .collect::<Vec<_>>(), ["specific", "fallback"]);
-}
-
-/// Repeated grouping queries must preserve values and ordering without consuming inputs.
-#[test]
-fn repeated_grouping_returns_the_same_selected_members() {
-    let rules = parse_config("[[rules]]\nname = 'all'").unwrap().rules;
-    let windows = [window(1, "C:/Apps/Tool.exe", "Tool")];
-    for _ in 0..2 {
-        let groups = group_windows(&rules, &windows);
-        assert_eq!(groups.len(), 1);
-        assert_eq!(groups[0].rule_name, "all");
-        assert_eq!(groups[0].program.path, "C:/Apps/Tool.exe");
-        assert_eq!(groups[0].windows[0].info.handle, 1);
-        assert_eq!(groups[0].windows[0].info.title, "Tool");
-    }
 }

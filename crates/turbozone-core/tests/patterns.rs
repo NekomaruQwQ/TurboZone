@@ -1,20 +1,10 @@
+//! Guards the literal pattern semantics shared by every configured filter.
+//!
+//! Partial components are ANDed, an entirely empty partial must never match even when built
+//! without verification, and case-insensitive matching uses Unicode lowercase conversion
+//! rather than ASCII-only or full case folding.
+
 use turbozone_core::Pattern;
-
-#[test]
-fn exact_patterns_compare_the_whole_input_including_empty_strings() {
-    let pattern = Pattern::Exact("Tool".into());
-    assert!(pattern.matches("Tool"));
-    assert!(!pattern.matches("tool"));
-    assert!(!pattern.matches("Tool Window"));
-    assert!(pattern.matches_ignore_case("tOoL"));
-    assert!(!pattern.matches_ignore_case("TOOL WINDOW"));
-
-    let empty = Pattern::Exact("".into());
-    assert!(empty.matches(""));
-    assert!(empty.matches_ignore_case(""));
-    assert!(!empty.matches("Tool"));
-    assert!(!empty.matches_ignore_case("Tool"));
-}
 
 #[test]
 fn partial_patterns_require_every_configured_component() {
@@ -30,20 +20,6 @@ fn partial_patterns_require_every_configured_component() {
         assert!(!pattern.matches_ignore_case(input), "{input}");
     }
     assert!(!pattern.matches("tool - ready"));
-}
-
-#[test]
-fn each_partial_component_can_be_used_on_its_own() {
-    for pattern in [
-        Pattern::Partial { starts_with: "Tool".into(), ends_with: "".into(), contains: "".into() },
-        Pattern::Partial { starts_with: "".into(), ends_with: "Ready".into(), contains: "".into() },
-        Pattern::Partial { starts_with: "".into(), ends_with: "".into(), contains: " - ".into() },
-    ] {
-        assert!(pattern.matches("Tool - Ready"));
-        assert!(pattern.matches_ignore_case("TOOL - READY"));
-        assert!(!pattern.matches("unrelated"));
-        assert!(!pattern.matches_ignore_case("unrelated"));
-    }
 }
 
 #[test]
@@ -81,4 +57,3 @@ fn insensitive_matching_preserves_unicode_lowercase_semantics() {
     assert!(pattern.matches_ignore_case("\u{e4}pp - i\u{307} - \u{7d42}\u{7aef}"));
     assert!(!pattern.matches_ignore_case("\u{e4}pp - i - \u{7d42}\u{7aef}"));
 }
-

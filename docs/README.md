@@ -305,26 +305,27 @@ The [testing convention](Testing.md) keeps all test bodies and fixtures under `t
 Suites are integration targets exercising public contracts; production modules contain no
 private test-access traits or included test modules.
 
-Tests cover schema/serialization, document rejection and per-rule recovery, all resize modes,
-selector bounds, exact and partial matching, case sensitivity, priority ties, size filters,
-absolute-path validation, config preservation/creation, stderr output, error recurrence, grouping,
-headless UI rendering and clicks, and the public Windows snapshot, action, error, and restored-geometry
-contracts. Startup loader tests live with the `turbozone` composition root and use fixture-owned paths;
-diagnostic subprocesses execute only a test probe. The production executable's known-folder
-selection and GUI launch are not automated. Windows tests mutate
-only fixture-owned windows. The monitor and process-path caches remain private implementation details; their
-snapshot-local ownership is documented rather than instrumented directly. Public snapshot tests
-cover the filename fallback when version metadata is unavailable. Core integration tests cover the
-generic cache's lazy insertion, key identity, hit refresh, and eviction boundary. Windows-specific
-program-cache identity and its 600-tick retention policy do not yet have direct instrumentation.
+Committed tests guard stable contracts only; task-specific scaffolding is deleted before commit.
+They cover document rejection and per-rule recovery, private-safe parser diagnostics, the
+resize-form table, mixed-form rejection, inclusive per-axis bounds, rule-name grammar,
+duplicate names, the TOML fixed-array quirk, Unicode-lowercase and field-specific case policy,
+priority ties, grouping identity and order, non-normalizing verification, and schema/runtime
+agreement on dimension limits. The TOML example is parsed and verified by an engine regression test.
 
-The schema generator is an explicit core binary, and the TOML example is parsed
-and verified by an engine regression test. Engine fake-platform tests verify
-queue ordering, failure isolation, refresh behavior, raw unmatched-window retention,
-EngineView values and error causes, interleaved outcome order, grouping, and adjacent-snapshot logging deduplication
-after entry reordering. UI tests use prepared views from a scripted Engine, drive public eframe callbacks and cover failure states, mixed usable/error views, recovery,
-wrapping, cached Display calls, action dispatch, and completion-based pacing after slow captures.
-Windows snapshot, filtering, action-error, and Display tests operate on fixture-owned windows.
-Synthetic failed-capture/filter combinations and Explorer identity are not injected through private hooks. Schema-only tests stay in the core integration suite; schema/parser agreement is tested in engine. Verification uses release-mode
-workspace tests and Clippy with warnings denied. Formatting is manual; no formatter is run.
-Interactive UI checks remain manual.
+Core tests cover the generic cache's hit refresh and eviction boundary. Windows-specific
+program-cache identity and its 600-tick retention policy do not have direct instrumentation.
+Windows tests operate on fixture-owned windows and cover empty-title exclusion and recovery,
+Program Manager retention for non-shell windows, the filename description fallback, odd-size
+resize centering, preserved native causes, and escaped Display identity. Synthetic
+failed-capture/filter combinations and Explorer identity are not injected through private hooks.
+The monitor and process-path caches remain private implementation details; their snapshot-local
+ownership is documented rather than instrumented directly.
+
+Startup loader tests live with the `turbozone` composition root, use fixture-owned paths, and
+cover config creation, byte preservation, and read failures without parent-directory creation.
+The production executable's known-folder selection and GUI launch are not automated.
+
+Engine orchestration, logging deduplication, and UI rendering, interaction, and pacing have no
+committed tests; changes there are validated with temporary scaffolding. Verification uses
+release-mode workspace tests and Clippy with warnings denied. Formatting is manual; no
+formatter is run. Interactive UI checks remain manual.

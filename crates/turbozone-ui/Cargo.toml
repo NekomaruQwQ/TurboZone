@@ -17,6 +17,3 @@ smol_str = { workspace = true }
 tap = { workspace = true }
 
 # egui_phosphor_icons = "0.5.0"
-
-[dev-dependencies]
-anyhow = { workspace = true }

@@ -2,12 +2,12 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use euclid::default::{Point2D, Rect, Size2D};
+use euclid::default::Rect;
 use smol_str::{SmolStr, format_smolstr};
 use turbozone_core::WindowState;
 use turbozone_windows::{Handle, window::get_content_rect};
 use windows::core::{HSTRING, PCWSTR, w};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -66,12 +66,6 @@ impl TestWindow {
     /// Queries client geometry through the public Windows adapter for the requested state path.
     pub fn content_rect(&self, state: WindowState) -> Rect<i32> {
         get_content_rect(self.handle, state, &self.monitor_info()).unwrap()
-    }
-
-    /// Returns the current monitor work area in the same Euclid representation as snapshots.
-    pub fn monitor_rect(&self) -> Rect<i32> {
-        let RECT { left, top, right, bottom } = self.monitor_info().rcWork;
-        Rect::new(Point2D::new(left, top), Size2D::new(right - left, bottom - top))
     }
 
     /// Supplies the initialized monitor structure required by restored-geometry queries.

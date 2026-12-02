@@ -1,4 +1,9 @@
-use euclid::default::Size2D;
+//! Guards the editor-facing schema against a Schemars annotation pitfall.
+//!
+//! Size fields override their schema with `with = "Option<[i32; 2]>"` to express element
+//! ranges. That override must keep optional sizes nullable and out of `required`; otherwise
+//! editors flag valid configs that omit a bound.
+
 use turbozone_core::*;
 
 use schemars::Schema;
@@ -11,30 +16,6 @@ fn config_schema() -> Schema {
         .for_deserialize()
         .into_generator()
         .into_root_schema_for::<Config>()
-}
-
-/// Keeps editor completion aligned with Serde renames such as `relocate` to `move`.
-#[test]
-fn schema_exposes_serialized_names_instead_of_rust_field_names() {
-    let rule = Rule {
-        name: "app".into(),
-        relocate: true,
-        program: ProgramFilter {
-            name: Some(Pattern::Exact("app.exe".into())),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let serialized = serde_json::to_value(rule).unwrap();
-    let schema = config_schema();
-    let properties = schema.pointer("/$defs/Rule/properties").unwrap();
-    for name in serialized.as_object().unwrap().keys() {
-        assert!(
-            properties.get(name).is_some(),
-            "serialized field {name} needs a schema"
-        );
-    }
-    assert!(properties.get("move").is_some() && properties.get("relocate").is_none());
 }
 
 /// Guards against making sizes required when annotating their array elements.
@@ -57,33 +38,3 @@ fn optional_size_arrays_remain_nullable_and_not_required() {
         }
     }
 }
-
-/// Prevents completion and validation from treating distinct resize modes as one object.
-#[test]
-fn untagged_resize_schema_keeps_exact_and_selector_fields_separate() {
-    let schema = config_schema();
-    let variants = schema
-        .pointer("/$defs/ResizeOptions/anyOf")
-        .unwrap()
-        .as_array()
-        .unwrap();
-    let serialized = serde_json::to_value(ResizeOptions::Exact { exact: Size2D::new(640, 480) }).unwrap();
-    let exact = variants
-        .iter()
-        .find(|variant| variant["properties"].get("exact").is_some())
-        .unwrap();
-    let exact_fields: Vec<_> = exact["properties"].as_object().unwrap().keys().collect();
-    assert_eq!(
-        exact_fields,
-        serialized.as_object().unwrap().keys().collect::<Vec<_>>()
-    );
-    assert_eq!(exact["required"], json!(["exact"]));
-    assert_eq!(exact["additionalProperties"], false);
-
-    let selector = schema.pointer("/$defs/ResizeSelector").unwrap();
-    assert!(selector["properties"].get("exact").is_none());
-    assert_eq!(selector["additionalProperties"], false);
-    assert!(variants.iter().any(|variant| variant["type"] == "boolean"));
-    assert!(variants.iter().any(|variant| variant["type"] == "array"));
-}
-

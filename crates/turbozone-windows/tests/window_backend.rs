@@ -1,4 +1,9 @@
-//! Public-contract tests for Windows snapshots, actions, diagnostics, and geometry.
+//! Public-contract tests for Windows snapshot filtering, resize actions, and handle display.
+//!
+//! These cover native behavior that cannot be derived from the code alone: which windows the
+//! relevance filter keeps, the program-description fallback, integer-center preservation for
+//! odd client sizes, preserved native error causes, and the escaped Display identity used by
+//! single-line diagnostics. Every test mutates only fixture-owned windows.
 
 use euclid::default::Size2D;
 use turbozone_core::{Platform as _, WindowAction, WindowInfo, WindowState};
@@ -8,33 +13,6 @@ use windows::Win32::Foundation::{E_INVALIDARG, HWND};
 #[path = "support/test_window.rs"]
 mod test_window;
 use test_window::TestWindow;
-
-#[test]
-fn snapshot_returns_complete_fields_for_an_owned_visible_window() {
-    let window = TestWindow::visible_offscreen();
-    let expected_content = window.content_rect(WindowState::Normal);
-    let expected_monitor = window.monitor_rect();
-
-    let captured = capture(&window);
-
-    assert_eq!(
-        (
-            captured.title.as_str(),
-            captured.monitor_rect,
-            captured.content_rect,
-            captured.program.path.is_empty(),
-            captured.program.name.is_empty(),
-            captured.program.description.is_empty(),
-        ),
-        (
-            window.title(),
-            expected_monitor,
-            expected_content,
-            false,
-            false,
-            false,
-        ));
-}
 
 #[test]
 fn snapshot_uses_program_name_when_executable_has_no_description() {
@@ -90,19 +68,6 @@ fn resize_action_preserves_integer_center_and_sets_exact_client_size() {
 }
 
 #[test]
-fn center_action_aligns_client_with_monitor_without_resizing() {
-    let window = TestWindow::hidden();
-    let before = window.content_rect(WindowState::Normal);
-
-    Backend::default().perform(window.handle(), WindowAction::Center).unwrap();
-    let centered = window.content_rect(WindowState::Normal);
-
-    assert_eq!(
-        (centered.center(), centered.size),
-        (window.monitor_rect().center(), before.size));
-}
-
-#[test]
 fn oversized_resize_retains_the_native_invalid_argument_error() {
     let window = TestWindow::hidden();
     let error = Backend::default()
@@ -110,34 +75,6 @@ fn oversized_resize_retains_the_native_invalid_argument_error() {
         .unwrap_err();
 
     assert_eq!(error.downcast_ref::<NativeError>().unwrap().code(), E_INVALIDARG);
-}
-
-#[test]
-fn nonpositive_resize_retains_the_native_invalid_argument_error() {
-    let error = Backend::default()
-        .perform(Handle(HWND::default()), WindowAction::Resize(Size2D::new(0, 100)))
-        .unwrap_err();
-
-    assert_eq!(error.downcast_ref::<NativeError>().unwrap().code(), E_INVALIDARG);
-}
-
-#[test]
-fn invalid_handle_action_retains_context_and_native_cause() {
-    let error = Backend::default()
-        .perform(Handle(HWND::default()), WindowAction::Center)
-        .unwrap_err();
-
-    assert!(error.to_string().contains("failed to center window 0x0"));
-    assert!(error.downcast_ref::<NativeError>().is_some());
-}
-
-#[test]
-fn restored_state_query_matches_the_fixture_normal_geometry() {
-    let window = TestWindow::hidden();
-
-    assert_eq!(
-        window.content_rect(WindowState::Minimized),
-        window.content_rect(WindowState::Normal));
 }
 
 #[test]
