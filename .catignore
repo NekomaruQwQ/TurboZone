@@ -8,9 +8,13 @@
 
 # `turbozone-ui`
 /crates/turbozone-ui/src/config.rs
+/crates/turbozone-ui/src/fonts.rs
 
 # `turbozone`
 /crates/turbozone/src/config.rs
+
+# Bundled third-party assets
+/assets/fonts/
 
 # Tests are maintained exclusively by agents
 tests/

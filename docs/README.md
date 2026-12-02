@@ -270,6 +270,16 @@ repeated native title reads. Widget identity uses the handle rather than the mut
 these cached strings are presentation data only. Action failures remain logs without persistent UI
 state. No diagnostic page, modal, or manual retry control is added.
 
+The UI bundles its complete font stack from `assets/fonts/` and reads no system fonts.
+`turbozone_ui::fonts::definitions()` starts from egui's defaults and replaces every slot of egui's
+main typeface (`Ubuntu-Light`) with Ubuntu Nerd Font Propo Light (Nerd Fonts v3.5.1) followed by
+Noto Sans CJK SC Light (noto-cjk Sans2.004, static language-specific build). The proportional
+family always starts with that pair, even when egui's defaults omit the main typeface. The Nerd
+Font supplies Latin text and the Font Awesome icons in `fonts::fa`, named after their `nf-fa-*`
+identifiers; Noto Sans CJK SC supplies CJK, kana, and Hangul text in titles and descriptions.
+`App::setup_egui` installs the stack, and the composition root installs no fonts. Each font's
+licence accompanies it in `assets/fonts/`.
+
 ## Native paths and actions
 
 Windows is assumed to return paths with backslash separators. The native path must be representable
@@ -306,7 +316,8 @@ failures are always logged and do not abort actions for the remaining targets.
    window models, Platform and Engine contracts, and borrowed view types.
 2. `turbozone-engine/src/`: configuration parsing/validation, EngineImpl, matching, grouping, action availability, queued actions,
    raw snapshot lifecycle, and logging policy. It depends only on core and supporting libraries.
-3. `turbozone-ui/src/`: generic `App<E, P>`, app-owned scheduling, and egui presentation. Production code and tests have no dependency on the engine crate.
+3. `turbozone-ui/src/`: generic `App<E, P>`, app-owned scheduling, egui presentation, and the bundled
+   font stack with its icon glyphs. Production code and tests have no dependency on the engine crate.
 4. `turbozone-windows/src/`: native handles, snapshot adaptation and caching, geometry queries,
    process DPI awareness, and the concrete `turbozone_windows::Platform` implementing the core Platform contract. Native behavior remains behind this boundary.
 5. `turbozone/src/`: Windows composition root, command line, config file dialog, logger, config filesystem loading/path selection, and construction of
@@ -347,6 +358,10 @@ Process-level tests spawn the built executable against invalid configs, so it ex
 UI opens, and cover flag-over-environment precedence, working-directory resolution of
 overrides, and continued startup when a compatibility layer refuses the DPI-awareness request.
 The file-dialog fallback and GUI launch need a person and are not automated.
+
+UI font tests check that the bundled fonts replace egui's main typeface without leaving dangling
+family entries, and that icons and CJK text resolve to the Nerd Font and Noto Sans CJK SC through
+egui's own fallback chain rather than to emoji fallbacks.
 
 Engine orchestration, logging deduplication, and UI rendering, interaction, and pacing have no
 committed tests; changes there are validated with temporary scaffolding. Verification uses

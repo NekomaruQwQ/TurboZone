@@ -1,4 +1,8 @@
 use turbozone_core::*;
+
+use crate::fonts;
+use crate::fonts::*;
+
 use smol_str::{SmolStr, format_smolstr};
 
 use std::time::Duration;
@@ -42,10 +46,11 @@ pub const TURBOZONE_WINDOW_SIZE: [f32; 2] = [450.0, 720.0];
 /// Native state changes less often than the UI paints, so snapshots use a separate cadence.
 const UPDATE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 3);
 
-const CHAR_EMPTY: char = '\u{26ab}';
-const CHAR_CHECK: char = '\u{2705}';
+// Icons come from the bundled Nerd Font; the cross is ordinary typography.
+const CHAR_EMPTY: &str = ICON_EMPTY_BOX;
+const CHAR_CHECK: &str = ICON_CHECK_BOX;
 const CHAR_CROSS: char = '\u{00d7}';
-const CHAR_WINDOW: char = '\u{1f5d6}';
+const CHAR_WINDOW: &str = ICON_WINDOW_MAXIMIZE;
 
 /// TurboZone application state shared by the logic and UI phases.
 ///
@@ -147,8 +152,13 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
             .with_maximize_button(false)
     }
 
+    /// Installs the UI's visuals, bundled fonts, and style on a fresh context.
+    ///
+    /// The fonts here are the whole stack: a later `Context::set_fonts` call
+    /// would replace them and drop the icon glyphs this UI renders.
     pub fn setup_egui(egui: &Context) {
         egui.set_visuals(Visuals::dark());
+        egui.set_fonts(fonts::definitions());
         egui.style_mut_of(Theme::Dark, Self::setup_style);
         egui.style_mut_of(Theme::Light, Self::setup_style);
     }
@@ -245,7 +255,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         action_callback: &mut F) {
         ui.horizontal(|ui| {
             ui.style_mut().spacing.item_spacing.x = 4.0;
-            ui.label(format!("{CHAR_WINDOW}"));
+            ui.label(CHAR_WINDOW.to_owned());
             match window.info.state {
                 WindowState::Maximized => { ui.weak("[max]"); },
                 WindowState::Minimized => { ui.weak("[min]"); },

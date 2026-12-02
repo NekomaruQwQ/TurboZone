@@ -4,7 +4,6 @@ use turbozone_windows::dpi::set_dpi_awareness_per_monitor_v2;
 use deps::prelude::*;
 
 use clap::Parser as _;
-use eframe::egui::*;
 use eframe::NativeOptions;
 
 type Platform =
@@ -57,9 +56,6 @@ fn main() {
     let result =
         eframe::run_native("TurboZone", options, Box::new(move |cc| {
             App::setup_egui(&cc.egui_ctx);
-            FontDefinitions::default()
-                .tap_mut(setup_fonts)
-                .pipe(|fonts| cc.egui_ctx.set_fonts(fonts));
             Platform::default()
                 .pipe(|platform| Engine::new(config, platform))
                 .pipe(App::new)
@@ -69,30 +65,4 @@ fn main() {
         }));
 
     result.expect("failed to start eframe application");
-}
-
-const CJK_FONT_NAME: &str = "msyahei_ui";
-const CJK_FONT_PATH: &str = "C:/Windows/Fonts/msyh.ttc";
-
-fn setup_fonts(fonts: &mut FontDefinitions) {
-    let Ok(font_data) = ({
-        std::fs::read(CJK_FONT_PATH).tap_err(|err| {
-            log::warn!("failed to load font '{CJK_FONT_PATH}': {err}");
-        })
-    }) else { return };
-
-    let font_data =
-        font_data
-            .pipe(FontData::from_owned)
-            .tap_mut(|font| font.index = 1)
-            .pipe(Arc::new);
-
-    fonts
-        .font_data
-        .insert(CJK_FONT_NAME.into(), font_data);
-    fonts
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .push(CJK_FONT_NAME.into());
 }

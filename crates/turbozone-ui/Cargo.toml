@@ -15,3 +15,5 @@ egui = { workspace = true }
 euclid = { workspace = true }
 smol_str = { workspace = true }
 tap = { workspace = true }
+
+nf-icons = "0.2.0"
