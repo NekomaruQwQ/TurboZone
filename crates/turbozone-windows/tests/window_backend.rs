@@ -6,7 +6,7 @@
 //! single-line diagnostics. Every test mutates only fixture-owned windows.
 
 use euclid::default::Size2D;
-use turbozone_core::{Platform as _, WindowAction, WindowInfo, WindowState};
+use turbozone_core::{Platform as _, WindowAction, WindowInfo};
 use turbozone_windows::{Backend, Handle, NativeError};
 use windows::Win32::Foundation::{E_INVALIDARG, HWND};
 
@@ -58,11 +58,11 @@ fn snapshot_retains_a_non_shell_window_named_program_manager() {
 #[test]
 fn resize_action_preserves_integer_center_and_sets_exact_client_size() {
     let window = TestWindow::hidden();
-    let before = window.content_rect(WindowState::Normal);
+    let before = window.content_rect();
     let target = Size2D::new(641, 481);
 
     Backend::default().perform(window.handle(), WindowAction::Resize(target)).unwrap();
-    let resized = window.content_rect(WindowState::Normal);
+    let resized = window.content_rect();
 
     assert_eq!((resized.center(), resized.size), (before.center(), target));
 }

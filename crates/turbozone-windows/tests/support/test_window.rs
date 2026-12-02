@@ -2,16 +2,15 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use euclid::default::Rect;
+use euclid::default::{Point2D, Rect, Size2D};
 use smol_str::{SmolStr, format_smolstr};
-use turbozone_core::WindowState;
-use turbozone_windows::{Handle, window::get_content_rect};
+use turbozone_windows::Handle;
 use windows::core::{HSTRING, PCWSTR, w};
-use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    CreateWindowExW, DestroyWindow, GetClientRect, WINDOW_EX_STYLE, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 
 /// Distinguishes fixture windows when integration tests execute concurrently.
@@ -63,23 +62,22 @@ impl TestWindow {
     /// Returns the unique title used to locate this fixture in a full desktop snapshot.
     pub fn title(&self) -> &str { &self.title }
 
-    /// Queries client geometry through the public Windows adapter for the requested state path.
-    pub fn content_rect(&self, state: WindowState) -> Rect<i32> {
-        get_content_rect(self.handle, state, &self.monitor_info()).unwrap()
-    }
-
-    /// Supplies the initialized monitor structure required by restored-geometry queries.
-    fn monitor_info(&self) -> MONITORINFO {
-        // SAFETY: The call only queries this fixture's live handle.
-        let monitor = unsafe { MonitorFromWindow(self.handle, MONITOR_DEFAULTTOPRIMARY) };
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..MONITORINFO::default()
-        };
-        // SAFETY: The initialized output structure remains valid for the call.
-        let succeeded = unsafe { GetMonitorInfoW(monitor, &raw mut info) }.as_bool();
-        assert!(succeeded, "fixture monitor must remain queryable");
-        info
+    /// Measures live client geometry in screen coordinates directly through Win32.
+    ///
+    /// The fixture deliberately avoids the adapter's geometry helpers: an independent oracle
+    /// keeps a consistent measurement error in production code from cancelling out of
+    /// before/after comparisons, and lets those helpers change without breaking the tests.
+    pub fn content_rect(&self) -> Rect<i32> {
+        let mut client = RECT::default();
+        // SAFETY: The output RECT remains valid for the call on this fixture's live handle.
+        unsafe { GetClientRect(self.handle, &raw mut client) }.unwrap();
+        let mut origin = POINT { x: client.left, y: client.top };
+        // SAFETY: The output POINT remains valid for the call on this fixture's live handle.
+        let converted = unsafe { ClientToScreen(self.handle, &raw mut origin) }.as_bool();
+        assert!(converted, "fixture client origin must convert to screen coordinates");
+        Rect::new(
+            Point2D::new(origin.x, origin.y),
+            Size2D::new(client.right - client.left, client.bottom - client.top))
     }
 }
 
