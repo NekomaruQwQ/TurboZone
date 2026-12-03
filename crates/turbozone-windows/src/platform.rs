@@ -16,6 +16,7 @@ use crate::{
 };
 
 use std::rc::Rc;
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::Path;
 
@@ -37,16 +38,20 @@ use windows::Win32::Graphics::Gdi::{HMONITOR, MONITORINFO};
 ///   enumerations.
 /// - Monitor work areas may change between enumerations.
 type MonitorCache =
-    Cache<u64, Handle<HMONITOR>, PlatformResult<MONITORINFO>>;
+    HashMap<Handle<HMONITOR>, PlatformResult<MONITORINFO>>;
 
 /// Type for caching process paths for the lifetime of a snapshot.
 ///
 /// This cache is not shared across snapshots because process IDs may be reused
 /// for different processes between enumerations.
 type ProcessCache =
-    Cache<u64, u32, PlatformResult<Rc<Path>>>;
+    HashMap<u32, PlatformResult<Rc<Path>>>;
 
 /// Type for caching program details across snapshots.
+///
+/// Only this cache outlives a snapshot, so only it needs sequence-based
+/// eviction; the snapshot-local caches above are plain maps dropped with
+/// their snapshot.
 type ProgramCache =
     Cache<u64, OsString, Result<Rc<ProgramInfo>, &'static str>>;
 
@@ -95,8 +100,8 @@ impl Platform for PlatformImpl {
 
         let mut ctx = SnapshotContext {
             seq: self.next_seq,
-            monitor_cache: Cache::new(),
-            process_cache: Cache::new(),
+            monitor_cache: MonitorCache::new(),
+            process_cache: ProcessCache::new(),
             program_cache: &mut self.program_cache,
         };
 
@@ -170,10 +175,8 @@ fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
         native::get_monitor(handle);
     let monitor =
         monitor_cache
-            .get_or_insert(
-                0,
-                Handle(monitor_handle),
-                || native::get_monitor_info(monitor_handle))
+            .entry(Handle(monitor_handle))
+            .or_insert_with(|| native::get_monitor_info(monitor_handle))
             .clone()
             .context("failed to get monitor info")?;
     let content_rect =
@@ -184,10 +187,10 @@ fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
             .context("failed to get process ID")?;
     let program_path =
         process_cache
-            .get_or_insert(
-                0,
-                process_id,
-                || native::get_program_path(process_id).map(Rc::from))
+            .entry(process_id)
+            .or_insert_with(|| {
+                native::get_program_path(process_id).map(Rc::from)
+            })
             .clone()
             .context("failed to get program path")?;
     let program =
