@@ -11,7 +11,7 @@ use eframe::egui;
 use egui::{FontFamily, FontId};
 use egui::epaint::text::{Fonts, TextOptions};
 
-use turbozone_ui::fonts::{self, ICON_CHECK_BOX, ICON_EMPTY_BOX, ICON_WINDOW_MAXIMIZE};
+use turbozone_ui::fonts::{self, ICON_CHECK_BOX, ICON_EMPTY_BOX, ICON_WINDOW};
 
 /// egui's default main typeface, which the bundled text fonts replace.
 const EGUI_MAIN_FONT_NAME: &str = "Ubuntu-Light";
@@ -46,7 +46,7 @@ fn icons_and_cjk_render_from_the_leading_bundled_fonts() {
     let renderer = |c: char| characters.get(&c)?.first();
 
     // Icons carry their own spacing, which must come from the same font as the glyph.
-    for icon in [ICON_CHECK_BOX, ICON_EMPTY_BOX, ICON_WINDOW_MAXIMIZE] {
+    for icon in [ICON_CHECK_BOX, ICON_EMPTY_BOX, ICON_WINDOW] {
         for c in icon.chars() {
             assert_eq!(renderer(c), Some(nerd_font), "{c:?} in icon {icon:?}");
         }

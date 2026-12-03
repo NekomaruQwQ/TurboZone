@@ -3,17 +3,15 @@ use turbozone_core::*;
 use crate::fonts;
 use crate::fonts::*;
 
-use smol_str::{SmolStr, format_smolstr};
-
 use std::time::Duration;
 use std::time::Instant;
 
 use tap::prelude::*;
-
 use euclid::default::Size2D;
+use smol_str::SmolStr;
+use smol_str::format_smolstr;
 
-use eframe::egui;
-use egui::*;
+use eframe::egui::*;
 
 /// Standard client-area sizes, ordered from largest to smallest.
 pub const STANDARD_SIZE: &[(&str, &[[i32; 2]])] = &[
@@ -47,10 +45,7 @@ pub const TURBOZONE_WINDOW_SIZE: [f32; 2] = [450.0, 720.0];
 const UPDATE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 3);
 
 // Icons come from the bundled Nerd Font; the cross is ordinary typography.
-const CHAR_EMPTY: &str = ICON_EMPTY_BOX;
-const CHAR_CHECK: &str = ICON_CHECK_BOX;
-const CHAR_CROSS: char = '\u{00d7}';
-const CHAR_WINDOW: &str = ICON_WINDOW_MAXIMIZE;
+const ICON_CROSS: char = '\u{00d7}';
 
 /// TurboZone application state shared by the logic and UI phases.
 ///
@@ -143,8 +138,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         }
     }
 
-    pub fn viewport() -> egui::ViewportBuilder {
-        egui::ViewportBuilder::default()
+    pub fn viewport() -> ViewportBuilder {
+        ViewportBuilder::default()
             .with_inner_size(TURBOZONE_WINDOW_SIZE)
             .with_min_inner_size(TURBOZONE_WINDOW_SIZE)
             .with_max_inner_size(TURBOZONE_WINDOW_SIZE)
@@ -157,7 +152,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
     /// The fonts here are the whole stack: a later `Context::set_fonts` call
     /// would replace them and drop the icon glyphs this UI renders.
     pub fn setup_egui(egui: &Context) {
-        egui.set_visuals(Visuals::dark());
+        egui.set_visuals(Visuals::dark().tap_mut(Self::setup_visuals));
         egui.set_fonts(fonts::definitions());
         egui.style_mut_of(Theme::Dark, Self::setup_style);
         egui.style_mut_of(Theme::Light, Self::setup_style);
@@ -165,6 +160,14 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
 
     const fn setup_style(style: &mut Style) {
         style.interaction.selectable_labels = false;
+    }
+
+    const fn setup_visuals(visuals: &mut Visuals) {
+        const CORNER_RADIUS: CornerRadius = CornerRadius::same(4);
+        visuals.widgets.active.corner_radius = CORNER_RADIUS;
+        visuals.widgets.inactive.corner_radius = CORNER_RADIUS;
+        visuals.widgets.hovered.corner_radius = CORNER_RADIUS;
+        visuals.widgets.open.corner_radius = CORNER_RADIUS;
     }
 
     /// Derives a borrowed view for this paint and emits actions without native effects.
@@ -255,7 +258,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         action_callback: &mut F) {
         ui.horizontal(|ui| {
             ui.style_mut().spacing.item_spacing.x = 4.0;
-            ui.label(CHAR_WINDOW.to_owned());
+            ui.label(ICON_WINDOW.to_owned());
             match window.info.state {
                 WindowState::Maximized => { ui.weak("[max]"); },
                 WindowState::Minimized => { ui.weak("[min]"); },
@@ -275,9 +278,10 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         action_callback: &mut F) {
         if actions.center != WindowActionState::Disabled {
             ui.weak("POSITION");
-            let icon = if actions.center == WindowActionState::Satisfied { CHAR_CHECK } else { CHAR_EMPTY };
+            let icon = if actions.center == WindowActionState::Satisfied { ICON_CHECK_BOX } else { ICON_EMPTY_BOX };
             ui.add_enabled_ui(actions.center == WindowActionState::Enabled, |ui| {
-                Button::new(format!("{icon} CENTER"))
+                Button::new("CENTER")
+                    .left_text(icon)
                     .pipe(|button| ui.add_sized((80.0, 16.0), button))
                     .clicked()
                     .then(|| action_callback(WindowAction::Center));
@@ -318,9 +322,10 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         ui: &mut Ui,
         target: ResizeTarget,
         action_callback: &mut F) {
-        let icon = if target.satisfied { CHAR_CHECK } else { CHAR_EMPTY };
+        let icon = if target.satisfied { ICON_CHECK_BOX } else { ICON_EMPTY_BOX };
         ui.add_enabled_ui(!target.satisfied, |ui| {
-            Button::new(format!("{icon} {}x{}", target.size.width, target.size.height))
+            Button::new(format!("{}x{}", target.size.width, target.size.height))
+                .left_text(icon)
                 .pipe(|button| ui.add_sized((80.0, 16.0), button))
                 .clicked()
                 .then(|| action_callback(WindowAction::Resize(target.size)));
@@ -347,7 +352,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 }
                 if ui.selectable_label(
                     selected == Some(size),
-                    format!("{}{}{}", size.width, CHAR_CROSS, size.height)).clicked() {
+                    format!("{}{}{}", size.width, ICON_CROSS, size.height)).clicked() {
                     selected_size = Some(size);
                     ui.close();
                 }

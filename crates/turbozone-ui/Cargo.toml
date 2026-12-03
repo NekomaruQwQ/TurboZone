@@ -10,9 +10,7 @@ workspace = true
 [dependencies]
 turbozone-core = { workspace = true }
 
-eframe = { workspace = true }
-# The bundled font stack borrows Hack for monospace text from egui's defaults.
-egui = { workspace = true, features = ["default_fonts"] }
+eframe = { workspace = true, features = ["default_fonts"] }
 euclid = { workspace = true }
 smol_str = { workspace = true }
 tap = { workspace = true }

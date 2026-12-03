@@ -24,7 +24,7 @@ pub const ICON_CHECK_BOX: &str =
 pub const ICON_EMPTY_BOX: &str =
     concat!(nf!("nf-fa-square_o"), " ");
 /// Font Awesome window maximize glyph from the bundled Nerd Font.
-pub const ICON_WINDOW_MAXIMIZE: &str =
+pub const ICON_WINDOW: &str =
     concat!(nf!("nf-fa-window_maximize"), " ");
 
 /// Ubuntu Light, egui's own main typeface, patched by Nerd Fonts v3.5.1.
