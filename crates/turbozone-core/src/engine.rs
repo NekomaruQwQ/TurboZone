@@ -81,7 +81,7 @@ pub struct WindowView<'a, H> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowActionAvailability {
     pub center: WindowActionState,
-    pub resize: ResizeAvailability,
+    pub resize: ResizeState,
 }
 
 /// Effective resize controls derived from a rule without modifying its
@@ -91,7 +91,7 @@ pub struct WindowActionAvailability {
 /// default while retaining its bounds. Presentation intersects these
 /// bounds with its preset catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ResizeAvailability {
+pub enum ResizeState {
     Disabled,
     Exact(ResizeTarget),
     Selector {

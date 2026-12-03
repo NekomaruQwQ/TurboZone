@@ -1,7 +1,7 @@
 use turbozone_core::util::Cache;
 use turbozone_core::{
-    Platform     as CorePlatform,
-    WindowInfo   as CoreWindowInfo,
+    Platform     as PlatformTrait,
+    WindowInfo   as WindowInfoGeneric,
     WindowAction,
     ProgramInfo,
 };
@@ -25,12 +25,12 @@ use anyhow::Context as _;
 use smol_str::SmolStr;
 use smol_str::StrExt as _;
 
-use windows::core::Result as NativeResult;
+use windows::core::Result as PlatformResult;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{HMONITOR, MONITORINFO};
 
-type WindowInfo = CoreWindowInfo<Handle<HWND>>;
+type WindowInfo = WindowInfoGeneric<Handle<HWND>>;
 
 /// Type for caching [`MONITORINFO`] for the lifetime of a snapshot.
 ///
@@ -38,13 +38,15 @@ type WindowInfo = CoreWindowInfo<Handle<HWND>>;
 /// - Monitor handles may be reused for different monitors between
 ///   enumerations.
 /// - Monitor work areas may change between enumerations.
-type MonitorCache = Cache<u64, Handle<HMONITOR>, NativeResult<MONITORINFO>>;
+type MonitorCache =
+    Cache<u64, Handle<HMONITOR>, PlatformResult<MONITORINFO>>;
 
 /// Type for caching process paths for the lifetime of a snapshot.
 ///
 /// This cache is not shared across snapshots because process IDs may be reused
 /// for different processes between enumerations.
-type ProcessCache = Cache<u64, u32, NativeResult<Rc<Path>>>;
+type ProcessCache =
+    Cache<u64, u32, PlatformResult<Rc<Path>>>;
 
 /// Type for caching program details across snapshots.
 type ProgramCache =
@@ -87,7 +89,7 @@ pub struct Platform {
     program_cache: ProgramCache,
 }
 
-impl CorePlatform for Platform {
+impl PlatformTrait for Platform {
     type Window = Handle<HWND>;
 
     fn snapshot(&mut self) -> Result<Vec<(Self::Window, Result<WindowInfo>)>> {
@@ -126,8 +128,9 @@ impl CorePlatform for Platform {
 
     #[expect(
         clippy::panic_in_result_fn,
-        reason = "an unknown action is a core/backend contract mismatch, \
-                  not an operational failure")]
+        reason = "\
+            an unknown action is a core/backend contract mismatch,  not an \
+            operational failure")]
     fn perform(
         &mut self,
         target: Self::Window,
@@ -157,12 +160,18 @@ impl CorePlatform for Platform {
 /// this call.
 fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
  -> Result<WindowInfo> {
+    let &mut SnapshotContext {
+        ref mut monitor_cache,
+        ref mut process_cache,
+        ref mut program_cache,
+        ..
+    } = ctx;
+
     let state = get_window_state(handle);
     let monitor_handle =
         native::get_monitor(handle);
     let monitor =
-        ctx
-            .monitor_cache
+        monitor_cache
             .get_or_insert(
                 0,
                 Handle(monitor_handle),
@@ -176,8 +185,7 @@ fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
         native::get_process_id(handle)
             .context("failed to get process ID")?;
     let program_path =
-        ctx
-            .process_cache
+        process_cache
             .get_or_insert(
                 0,
                 process_id,
@@ -185,8 +193,7 @@ fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
             .clone()
             .context("failed to get program path")?;
     let program =
-        ctx
-            .program_cache
+        program_cache
             .get_or_insert(
                 ctx.seq,
                 program_path.as_os_str().to_os_string(),

@@ -1,6 +1,7 @@
-use serde::*;
 use euclid::default::Size2D;
-use schemars::*;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
 use smol_str::SmolStr;
 use smol_str::StrExt as _;
 
@@ -19,16 +20,17 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     value == &T::default()
 }
 
-/// Rules enable centering unless they opt out with `move = false`.
-const fn default_relocate() -> bool { true }
-
-/// Omits `move` from serialized rules when it keeps its default, so a
-/// serialized `false` always survives a round trip.
 #[expect(
     clippy::trivially_copy_pass_by_ref,
-    reason = "serde's skip_serializing_if passes fields by reference")]
-const fn is_default_relocate(value: &bool) -> bool {
-    *value == default_relocate()
+    reason = "required by the serde derive macro")]
+#[expect(
+    dead_code,
+    reason = "kept for symmetry and future use")]
+mod fn_bool {
+    pub const fn is_true(value: &bool) -> bool { *value }
+    pub const fn is_false(value: &bool) -> bool { !*value }
+    pub const fn get_false() -> bool { false }
+    pub const fn get_true() -> bool { true }
 }
 
 /// Complete TurboZone configuration.
@@ -60,9 +62,9 @@ pub struct Config {
 /// The engine owns verified rules and interprets patterns on demand;
 /// presentation consumes its derived action availability without resolving
 /// authored rules.
-// `Rule` has no `Default` implementation: a rule needs an authored name, and
-// omitted fields take their defaults only through deserialization, where
-// `move` is true.
+///
+/// This type does not implement `Default`: a rule needs an authored name,
+/// and omitted fields take their defaults only through deserialization.
 #[derive(Debug, Clone)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
@@ -78,25 +80,28 @@ pub struct Rule {
     // ---- Filters ----
     /// Higher priorities win; defaults to zero, with declaration order
     /// breaking ties.
-    #[serde(default, skip_serializing_if = "is_default")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "is_default")]
     pub priority: i64,
     /// Program filters.
-    #[serde(default, skip_serializing_if = "is_default")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "is_default")]
     pub program: ProgramFilter,
     /// Window filters.
-    #[serde(default, skip_serializing_if = "is_default")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "is_default")]
     pub window: WindowFilter,
 
     // ---- Actions ----
     /// Enables moving the window, currently only through the "center" button;
     /// defaults to true.
-    #[serde(
-        default = "default_relocate",
-        skip_serializing_if = "is_default_relocate")]
     #[serde(rename = "move")]
+    #[serde(default = "fn_bool::get_true")]
+    #[serde(skip_serializing_if = "fn_bool::is_true")]
     pub relocate: bool,
     /// Resize options for the window.
-    #[serde(default, skip_serializing_if = "is_default")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "is_default")]
     pub resize: ResizeOptions,
 }
 
@@ -111,17 +116,16 @@ pub enum ResizeOptions {
     Boolean(bool),
     /// Exact target size; disables the selector.
     Exact {
-        /// Target client-area `[width, height]` in physical pixels.
-        #[schemars(
-            with = "[i32; 2]",
-            inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+        /// Exact client-area `[width, height]` in physical pixels.
+        #[schemars(with = "[i32; 2]")]
+        #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
         exact: Size2D<i32>,
     },
     /// Shorthand for a selector with only a default and no bounds.
     SelectorDefault(
-        #[schemars(
-            with = "[i32; 2]",
-            inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+        /// Target client-area `[width, height]` in physical pixels.
+        #[schemars(with = "[i32; 2]")]
+        #[schemars(inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
         Size2D<i32>,
     ),
     /// Selector with an optional default and inclusive bounds; omitted
@@ -287,13 +291,16 @@ pub enum Pattern {
     /// nonempty.
     Partial {
         /// Literal prefix; empty means omitted.
-        #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
+        #[serde(default)]
+        #[serde(skip_serializing_if = "is_default")]
         starts_with: SmolStr,
         /// Literal suffix; empty means omitted.
-        #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
+        #[serde(default)]
+        #[serde(skip_serializing_if = "is_default")]
         ends_with: SmolStr,
         /// Literal substring; empty means omitted.
-        #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
+        #[serde(default)]
+        #[serde(skip_serializing_if = "is_default")]
         contains: SmolStr,
     }
 }
@@ -327,20 +334,18 @@ impl Pattern {
         }
     }
 
-    /// Matches using TurboZone's Unicode-aware lowercase conversion on both
-    /// sides.
+    /// Matches using ASCII lowercase conversion on both sides.
     ///
     /// Convert input once per call and literals only when their predicate is
     /// needed.
     ///
-    /// Keeping the existing SmolStr conversion preserves matching semantics
-    /// without mutating configured text or substituting ASCII-only or full
-    /// case folding.
+    /// Only ASCII letters fold; every other character, including non-ASCII
+    /// letters, must match exactly. Configured text is never mutated.
     pub fn matches_ignore_case(&self, input: &str) -> bool {
-        let input = input.to_lowercase_smolstr();
+        let input = input.to_ascii_lowercase_smolstr();
         match *self {
             Self::Exact(ref pattern) =>
-                input == pattern.to_lowercase_smolstr(),
+                input == pattern.to_ascii_lowercase_smolstr(),
             Self::Partial {
                 ref starts_with,
                 ref ends_with,
@@ -353,17 +358,17 @@ impl Pattern {
                     && (starts_with.is_empty() ||
                         input.starts_with(
                             starts_with
-                                .to_lowercase_smolstr()
+                                .to_ascii_lowercase_smolstr()
                                 .as_str()))
                     && (ends_with.is_empty() ||
                         input.ends_with(
                             ends_with
-                                .to_lowercase_smolstr()
+                                .to_ascii_lowercase_smolstr()
                                 .as_str()))
                     && (contains.is_empty() ||
                         input.contains(
                             contains
-                                .to_lowercase_smolstr()
+                                .to_ascii_lowercase_smolstr()
                                 .as_str()))
             }
         }

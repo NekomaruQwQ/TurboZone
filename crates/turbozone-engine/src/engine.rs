@@ -250,11 +250,11 @@ fn action_availability<H>(
         }),
     });
     let resize = if let Some(settings) = rule.resize.selector() {
-        ResizeAvailability::Selector { primary, settings }
+        ResizeState::Selector { primary, settings }
     } else if let Some(target) = primary {
-        ResizeAvailability::Exact(target)
+        ResizeState::Exact(target)
     } else {
-        ResizeAvailability::Disabled
+        ResizeState::Disabled
     };
     WindowActionAvailability { center, resize }
 }

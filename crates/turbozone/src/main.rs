@@ -14,12 +14,14 @@ type App =
     turbozone_ui::app::App<Engine, Platform>;
 
 #[derive(clap::Parser)]
+#[command(version)]
 #[command(about = "Rule-driven window centering and resizing tool")]
-#[command(version, long_about = None)]
+#[command(long_about = None)]
 struct Args {
     /// Path to the configuration file. If omitted, a dialog is shown to
     /// select it.
-    #[arg(short, long, value_name = "PATH", env = "TURBOZONE_CONFIG")]
+    #[arg(short, long, value_name = "PATH")]
+    #[arg(env = "TURBOZONE_CONFIG")]
     config: Option<PathBuf>,
 }
 

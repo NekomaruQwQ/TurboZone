@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Context as _;
+
 use schemars::generate::SchemaSettings;
 
 fn main() {

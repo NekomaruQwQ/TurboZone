@@ -9,7 +9,7 @@
 
 use euclid::default::Size2D;
 use turbozone_core::{Platform as _, WindowAction, WindowInfo};
-use turbozone_windows::{Platform, Handle, NativeError};
+use turbozone_windows::{Platform, Handle, PlatformError};
 use windows::Win32::Foundation::{E_INVALIDARG, HWND};
 
 #[path = "support/test_window.rs"]
@@ -89,7 +89,7 @@ fn oversized_resize_retains_the_native_invalid_argument_error() {
         .unwrap_err();
 
     assert_eq!(
-        error.downcast_ref::<NativeError>().unwrap().code(),
+        error.downcast_ref::<PlatformError>().unwrap().code(),
         E_INVALIDARG);
 }
 

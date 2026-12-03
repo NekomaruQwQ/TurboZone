@@ -162,22 +162,27 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
     /// The fonts here are the whole stack: a later `Context::set_fonts` call
     /// would replace them and drop the icon glyphs this UI renders.
     pub fn setup_egui(egui: &Context) {
-        egui.set_visuals(Visuals::dark().tap_mut(Self::setup_visuals));
         egui.set_fonts(fonts::definitions());
+        egui.set_visuals(Visuals::dark().tap_mut(Self::setup_visuals));
         egui.style_mut_of(Theme::Dark, Self::setup_style);
         egui.style_mut_of(Theme::Light, Self::setup_style);
     }
 
-    const fn setup_style(style: &mut Style) {
-        style.interaction.selectable_labels = false;
+    fn setup_visuals(visuals: &mut Visuals) {
+        const FIELDS: &[fn(&mut Visuals) -> &mut style::WidgetVisuals] = &[
+            |visuals: &mut Visuals| &mut visuals.widgets.active,
+            |visuals: &mut Visuals| &mut visuals.widgets.inactive,
+            |visuals: &mut Visuals| &mut visuals.widgets.hovered,
+            |visuals: &mut Visuals| &mut visuals.widgets.open,
+        ];
+
+        for field in FIELDS {
+            field(visuals).corner_radius = CornerRadius::same(4);
+        }
     }
 
-    const fn setup_visuals(visuals: &mut Visuals) {
-        const CORNER_RADIUS: CornerRadius = CornerRadius::same(4);
-        visuals.widgets.active.corner_radius = CORNER_RADIUS;
-        visuals.widgets.inactive.corner_radius = CORNER_RADIUS;
-        visuals.widgets.hovered.corner_radius = CORNER_RADIUS;
-        visuals.widgets.open.corner_radius = CORNER_RADIUS;
+    const fn setup_style(style: &mut Style) {
+        style.interaction.selectable_labels = false;
     }
 
     /// Derives a borrowed view for this paint and emits actions without native
@@ -195,15 +200,18 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                     ui.visuals().error_fg_color,
                     "Couldn't read windows");
                 ui.add(
-                    Label::new(format!("{error:#}")).wrap().selectable(true));
+                    Label::new(format!("{error:#}"))
+                        .wrap()
+                        .selectable(true));
                 ui.weak("Retrying automatically.");
                 return;
             },
         };
 
         for group in &view.groups {
-            let group_id =
-                (group.rule_name.as_str(), group.program.path.as_str());
+            let group_id = (
+                group.rule_name.as_str(),
+                group.program.path.as_str());
             ui.push_id(group_id, |ui| {
                 Self::group_ui(ui, group, action_callback);
             });
@@ -215,7 +223,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
             if !view.groups.is_empty() {
                 ui.separator();
             }
-            ui.colored_label(ui.visuals().warn_fg_color,
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
                 format!(
                     "Windows with errors ({})",
                     self.window_diagnostics.len()));
@@ -225,17 +234,19 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 ui.push_id(("window-error", diagnostic.handle), |ui| {
                     ui.add(Label::new(diagnostic.description.as_str())
                         .wrap().selectable(true));
-                    ui.add(Label::new(
-                        RichText::new(diagnostic.message.as_str()).weak())
-                        .wrap().selectable(true));
+                    ui.add(
+                        Label::new(
+                            RichText::new(diagnostic.message.as_str()).weak())
+                            .wrap()
+                            .selectable(true));
                     ui.add_space(4.0);
                 });
             }
         }
     }
 
-    /// Renders engine-provided group controls and preserves the captured target
-    /// order.
+    /// Renders engine-provided group controls and preserves the captured
+    /// target order.
     fn group_ui<F: FnMut(P::Window, WindowAction)>(
         ui: &mut Ui,
         group: &WindowGroup<'_, P::Window>,
@@ -246,12 +257,14 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
             ui.monospace(group.rule_name.as_str());
         });
 
-        ui.add(Label::new(RichText::new(group.program.path.as_str()).weak())
-            .truncate());
+        ui.add(
+            Label::new(
+                RichText::new(group.program.path.as_str()).weak())
+                .truncate());
         ui.add_space(4.0);
 
         if group.actions.center != WindowActionState::Disabled ||
-            group.actions.resize != ResizeAvailability::Disabled {
+            group.actions.resize != ResizeState::Disabled {
             ui.horizontal(|ui| {
                 Self::action_ui(ui, &group.actions, &mut |action| {
                     for window in &group.windows {
@@ -328,12 +341,12 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         ui.label("|");
 
         match actions.resize {
-            ResizeAvailability::Disabled => { ui.weak("RESIZE DISABLED"); },
-            ResizeAvailability::Exact(target) => {
+            ResizeState::Disabled => { ui.weak("RESIZE DISABLED"); },
+            ResizeState::Exact(target) => {
                 ui.weak("SIZE");
                 Self::resize_target_ui(ui, target, action_callback);
             },
-            ResizeAvailability::Selector { primary, ref settings } => {
+            ResizeState::Selector { primary, ref settings } => {
                 ui.weak("SIZE");
                 if let Some(target) = primary {
                     Self::resize_target_ui(ui, target, action_callback);

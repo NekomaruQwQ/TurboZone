@@ -4,7 +4,7 @@
 
 TurboZone is rule-driven, without configurable groups or rule inheritance.
 The Rust config types define the accepted structure. An explicit generator binary produces the
-canonical schema referenced by configs for [editor completion and validation](Schema.md).
+canonical schema referenced by configs for [editor completion and validation](README-Schema.md).
 [config.d.ts](config.d.ts) illustrates the shared configuration types; [data/config.toml](../data/config.toml) is a validated sample.
 
 Each `Rule` contains:
@@ -334,7 +334,7 @@ has no selector. The UI keeps its preset catalog and uses supplied ResizeSelecto
 
 ## Verification
 
-The [testing convention](Testing.md) keeps all test bodies and fixtures under `tests/`.
+The [testing convention](README-Testing.md) keeps all test bodies and fixtures under `tests/`.
 Suites are integration targets exercising public contracts; production modules contain no
 private test-access traits or included test modules.
 
