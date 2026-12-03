@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use euclid::default::{Point2D, Rect, Size2D, Vector2D};
 use smol_str::SmolStr;
-use windows::core::{BOOL, Error, PWSTR, Result};
+use windows::core::{BOOL, Error, Owned, PWSTR, Result};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -169,31 +169,30 @@ pub fn get_process_id(hwnd: HWND) -> Result<u32> {
 /// Reads a process program path when limited-information access is available.
 /// Returns access or query errors without discarding the native diagnostic.
 pub fn get_program_path(process_id: u32) -> Result<PathBuf> {
-    #[expect(
-        clippy::multiple_unsafe_ops_per_block,
-        reason = "one Win32 handle lifetime")]
-    // SAFETY: OpenProcess receives a PID returned by Windows. The query buffer
-    // remains valid, and every successfully opened handle is closed.
-    unsafe {
-        let handle = OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION,
-            false,
-            process_id)?;
+    // SAFETY: OpenProcess receives a PID returned by Windows and retains no
+    // pointers.
+    let handle = unsafe {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
+    }?;
+    // SAFETY: The handle was just opened here and nothing else closes it, so
+    // `Owned` may close it exactly once on every return path.
+    let process = unsafe { Owned::new(handle) };
 
-        // QueryFullProcessImageNameW supports long paths; this is the
-        // documented maximum Win32 path length including the terminator.
-        let mut buffer = vec![0u16; 0x8000];
-        let mut length = buffer.len() as u32;
-        let result = QueryFullProcessImageNameW(
-            handle,
+    // QueryFullProcessImageNameW supports long paths; this is the documented
+    // maximum Win32 path length including the terminator.
+    let mut buffer = vec![0u16; 0x8000];
+    let mut length = buffer.len() as u32;
+    // SAFETY: The buffer and its length stay valid and writable for the call,
+    // and the handle stays open until `process` drops.
+    unsafe {
+        QueryFullProcessImageNameW(
+            *process,
             PROCESS_NAME_WIN32,
             PWSTR(buffer.as_mut_ptr()),
-            &raw mut length);
-        let _ = CloseHandle(handle);
-        result?;
+            &raw mut length)
+    }?;
 
-        Ok(PathBuf::from(OsString::from_wide(&buffer[..length as usize])))
-    }
+    Ok(PathBuf::from(OsString::from_wide(&buffer[..length as usize])))
 }
 
 /// Finds the most-overlapped monitor, falling back to the primary when
