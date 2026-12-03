@@ -263,48 +263,77 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
 
     /// Renders engine-provided group controls and preserves the captured
     /// target order.
+    ///
+    /// The group's member rows sit behind a disclosure with two handles: the
+    /// title block, and the arrow in the group action row's gutter. The arrow
+    /// lights up while the title is hovered, which ties it to its group
+    /// without spending a line on a separate header or indenting the title.
+    /// The arrow's gutter is the body's indent, so group and window actions
+    /// start at the same offset. egui's `CollapsingHeader` lets only its own
+    /// arrow toggle, so this composes `CollapsingState` directly.
     fn group_ui<F: FnMut(P::Window, WindowAction)>(
         ui: &mut Ui,
         group: &WindowGroup<'_, P::Window>,
         action_callback: &mut F) {
-        ui.horizontal(|ui| {
-            ui.heading(group.program.description.as_str());
-            ui.weak(format!("({})", group.windows.len()));
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(group.rule_name.as_str())
-                    .monospace()
-                    .weak());
-        });
-
-        ui.add(
-            Label::new(
-                RichText::new(group.program.path.as_str()).weak())
-                    .truncate());
-
-        // Header and body run one after the other, so each closure can borrow
-        // the action callback mutably in turn. `CollapsingHeader::custom`
-        // takes both closures at once and would force shared ownership.
-        CollapsingState::load_with_default_open(
+        let mut disclosure = CollapsingState::load_with_default_open(
             ui.ctx(),
             ui.make_persistent_id(0),
-            false)
-            .show_header(ui, |ui| {
-                Self::action_ui(ui, &group.actions, &mut |action| {
-                    for window in &group.windows {
-                        action_callback(window.handle, action);
-                    }
+            false);
+
+        // A sensed scope registers beneath its contents, so its labels stay
+        // hovered and the truncated path keeps its full-text tooltip.
+        let title = ui
+            .scope_builder(UiBuilder::new().sense(Sense::click()), |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading(group.program.description.as_str());
+                    ui.weak(format!("({})", group.windows.len()));
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(group.rule_name.as_str())
+                            .monospace()
+                            .weak());
                 });
+
+                ui.add(
+                    Label::new(
+                        RichText::new(group.program.path.as_str()).weak())
+                            .truncate());
             })
-            .body(|ui| {
-                for window in &group.windows {
-                    ui.push_id(window.handle, |ui| {
-                        Self::window_ui(ui, window, &mut |action| {
-                            action_callback(window.handle, action);
-                        });
-                    });
+            .response;
+        if title.clicked() {
+            disclosure.toggle(ui);
+        }
+
+        // Header and body run one after the other, so each closure can borrow
+        // the action callback mutably in turn.
+        let header = ui.horizontal(|ui| {
+            // Like `CollapsingState::show_header`, the arrow alone fills the
+            // indent gutter.
+            ui.spacing_mut().item_spacing.x = 0.0;
+            disclosure.show_toggle_button(ui, move |ui, openness, arrow| {
+                if title.hovered() {
+                    let lit = title.with_new_rect(arrow.rect);
+                    collapsing_header::paint_default_icon(ui, openness, &lit);
+                } else {
+                    collapsing_header::paint_default_icon(ui, openness, arrow);
                 }
             });
+            Self::action_ui(ui, &group.actions, &mut |action| {
+                for window in &group.windows {
+                    action_callback(window.handle, action);
+                }
+            });
+        });
+
+        disclosure.show_body_indented(&header.response, ui, |ui| {
+            for window in &group.windows {
+                ui.push_id(window.handle, |ui| {
+                    Self::window_ui(ui, window, &mut |action| {
+                        action_callback(window.handle, action);
+                    });
+                });
+            }
+        });
 
         ui.add_space(8.0);
     }
