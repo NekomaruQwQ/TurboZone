@@ -254,9 +254,13 @@ The query has no native effects, logs, or grouping cache. Calling it once per pa
 means grouping at approximately 33 Hz; native capture remains independently paced at 3 Hz.
 
 Windows from the same program matching the same rule share a group. Different paths or winning
-rules form separate groups. Actionless matches still appear as intentional groups: their rows show
-`MOVE DISABLED` and `RESIZE DISABLED` labels, and their group headers omit action controls. Successful rows retain their program
-paths/descriptions, captured titles, visual states, current-size markers, and existing actions.
+rules form separate groups. Each group shows its program description, member count, and rule name,
+then its program path, then one group action row whose disclosure toggle reveals the member rows.
+A member row shows the window's captured title, visual-state marker, and current size above that
+window's own actions. Groups start collapsed; open state is keyed by rule name and program path,
+so it survives membership and order changes, and lasts only for the session because eframe
+persistence is disabled. Actionless matches still appear as intentional groups: group and member
+action rows both show `MOVE DISABLED` and `RESIZE DISABLED` labels in place of controls.
 Program descriptions remain display-only; rules match executable filenames.
 
 Snapshot failures have explicit UI states:
