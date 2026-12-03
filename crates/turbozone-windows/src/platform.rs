@@ -1,9 +1,9 @@
 use turbozone_core::util::Cache;
 use turbozone_core::{
-    Platform     as PlatformTrait,
-    WindowInfo,
-    WindowAction,
+    Platform,
     ProgramInfo,
+    WindowAction,
+    WindowInfo,
 };
 
 use crate::window::*;
@@ -82,12 +82,12 @@ struct SnapshotContext<'a> {
 #[derive(Debug, Clone)]
 #[derive(Default)]
 #[non_exhaustive]
-pub struct Platform {
+pub struct PlatformImpl {
     next_seq: u64,
     program_cache: ProgramCache,
 }
 
-impl PlatformTrait for Platform {
+impl Platform for PlatformImpl {
     type Window = Handle<HWND>;
 
     fn snapshot(&mut self) -> Result<Vec<(Self::Window, Result<WindowInfo>)>> {

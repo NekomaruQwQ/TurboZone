@@ -7,7 +7,7 @@ use clap::Parser as _;
 use eframe::NativeOptions;
 
 type Platform =
-    turbozone_windows::Platform;
+    turbozone_windows::PlatformImpl;
 type Engine =
     turbozone_engine::EngineImpl<Platform>;
 type App =
