@@ -203,7 +203,7 @@ shared by process ID so multiple windows from one process issue only one path qu
 snapshot. Both caches are discarded when the call returns: monitor work areas may change, monitors
 may disappear, and process IDs may be reused.
 
-The Windows `Platform` separately caches complete program results by the exact native `OsString`
+The Windows `PlatformImpl` separately caches complete program results by the exact native `OsString`
 path. It does not case-fold or normalize separators for cache identity. Successful entries share an
 immutable `Rc<ProgramInfo>`; deterministic path-conversion failures can occupy the same cache.
 Missing, empty, or unreadable version metadata produces a successful program detail whose display
@@ -335,7 +335,7 @@ failures are always logged and do not abort actions for the remaining targets.
 3. `turbozone-ui/src/`: generic `App<E, P>`, app-owned scheduling, egui presentation, and the bundled
    font stack with its icon glyphs. Production code and tests have no dependency on the engine crate.
 4. `turbozone-windows/src/`: native handles, snapshot adaptation and caching, geometry queries,
-   process DPI awareness, and the concrete `turbozone_windows::Platform` implementing the core Platform contract. Native behavior remains behind this boundary.
+   process DPI awareness, and the concrete `turbozone_windows::PlatformImpl` implementing the core Platform contract. Native behavior remains behind this boundary.
 5. `turbozone/src/`: Windows composition root, command line, config file dialog, logger, config filesystem loading/path selection, and construction of
    EngineImpl followed by App. App receives an existing engine instead of constructing it.
 

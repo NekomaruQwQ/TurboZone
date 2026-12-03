@@ -7,7 +7,6 @@
 /crates/turbozone-windows/src/window.rs
 
 # `turbozone-ui`
-/crates/turbozone-ui/src/config.rs
 /crates/turbozone-ui/src/fonts.rs
 
 # `turbozone`
