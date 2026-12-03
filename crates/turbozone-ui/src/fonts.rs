@@ -55,8 +55,9 @@ const EGUI_MAIN_FONT_NAME: &str = "Ubuntu-Light";
 /// The proportional family always starts with those two fonts, even when the
 /// defaults contain no main typeface (egui without its `default_fonts`
 /// feature), so body text and icons never silently fall back to tofu.
-/// egui's remaining defaults, such as the monospace and emoji fonts, keep
-/// their relative order behind the bundled fonts.
+/// egui's remaining defaults, Hack for monospace text and egui's own icon
+/// subset, keep their relative order around the bundled fonts; this crate
+/// enables `default_fonts` because monospace text has no bundled face.
 pub fn definitions() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let text_fonts = || [NERD_FONT_NAME, CJK_FONT_NAME].map(String::from);

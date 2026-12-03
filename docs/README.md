@@ -275,10 +275,12 @@ The UI bundles its complete font stack from `assets/fonts/` and reads no system 
 main typeface (`Ubuntu-Light`) with Ubuntu Nerd Font Propo Light (Nerd Fonts v3.5.1) followed by
 Noto Sans CJK SC Light (noto-cjk Sans2.004, static language-specific build). The proportional
 family always starts with that pair, even when egui's defaults omit the main typeface. The Nerd
-Font supplies Latin text and the Font Awesome icons in `fonts::fa`, named after their `nf-fa-*`
-identifiers; Noto Sans CJK SC supplies CJK, kana, and Hangul text in titles and descriptions.
-`App::setup_egui` installs the stack, and the composition root installs no fonts. Each font's
-licence accompanies it in `assets/fonts/`.
+Font supplies Latin text and the Font Awesome icons exported as `fonts::ICON_*`, resolved from their
+`nf-fa-*` cheat-sheet names by `nf_icons::nf!` and followed by a space; Noto Sans CJK SC supplies
+CJK, kana, and Hangul text in titles and descriptions. Monospace text, which is limited to rule
+names, uses egui's bundled Hack, so `turbozone-ui` enables egui's `default_fonts` feature; egui
+ships no fonts at all without it. `App::setup_egui` installs the stack, and the composition root
+installs no fonts. Each bundled font's licence accompanies it in `assets/fonts/`.
 
 ## Native paths and actions
 
@@ -361,7 +363,8 @@ The file-dialog fallback and GUI launch need a person and are not automated.
 
 UI font tests check that the bundled fonts replace egui's main typeface without leaving dangling
 family entries, and that icons and CJK text resolve to the Nerd Font and Noto Sans CJK SC through
-egui's own fallback chain rather than to emoji fallbacks.
+egui's own fallback chain rather than to other fallbacks. A monospace check guards the
+`default_fonts` feature by requiring equal advances for narrow and wide letters.
 
 Engine orchestration, logging deduplication, and UI rendering, interaction, and pacing have no
 committed tests; changes there are validated with temporary scaffolding. Verification uses
