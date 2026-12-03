@@ -3,6 +3,7 @@ use turbozone_core::*;
 use crate::fonts;
 use crate::fonts::*;
 
+use std::cell::RefCell;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -81,8 +82,14 @@ impl<E: Engine<P>, P: Platform> eframe::App for App<E, P> {
         let mut actions = Vec::new();
 
         CentralPanel::default().show(ui, |ui| {
+            use eframe::egui::style::ScrollStyle;
+            use eframe::egui::scroll_area::ScrollBarVisibility;
+
+            ui.style_mut().spacing.scroll = ScrollStyle::solid();
+
             ScrollArea::vertical()
                 .auto_shrink(false)
+                .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
                     self.app_ui(
                         ui,
@@ -115,37 +122,6 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         };
         app.update();
         app
-    }
-
-    /// Uses completion time for both successful captures and failed retry
-    /// attempts. Pending actions bypass the cadence; no clock or timer policy
-    /// enters the backend.
-    fn should_update(&self, now: Instant) -> bool {
-        self.engine.has_pending_actions() ||
-        now.saturating_duration_since(self.last_update_completed)
-            >= UPDATE_INTERVAL
-    }
-
-    /// Advances native observations and rebuilds their diagnostic presentation
-    /// together. Diagnostic rows sort by captured description independently of
-    /// backend order. Repainting reuses the text while widget identity
-    /// continues to use native handles.
-    fn update(&mut self) {
-        self.engine.update();
-        self.last_update_completed = Instant::now();
-        self.window_diagnostics.clear();
-        if let Ok(view) = self.engine.view() {
-            self.window_diagnostics.extend(
-                view.errors.into_iter().map(|(handle, error)| {
-                    WindowDiagnostic {
-                        handle,
-                        description: format_smolstr!("{handle}"),
-                        message: format_smolstr!("{error:#}"),
-                    }
-                }));
-            self.window_diagnostics
-                .sort_by(|a, b| a.description.cmp(&b.description));
-        }
     }
 
     pub fn viewport() -> ViewportBuilder {
@@ -185,6 +161,37 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         style.interaction.selectable_labels = false;
     }
 
+    /// Uses completion time for both successful captures and failed retry
+    /// attempts. Pending actions bypass the cadence; no clock or timer policy
+    /// enters the backend.
+    fn should_update(&self, now: Instant) -> bool {
+        self.engine.has_pending_actions() ||
+        now.saturating_duration_since(self.last_update_completed)
+            >= UPDATE_INTERVAL
+    }
+
+    /// Advances native observations and rebuilds their diagnostic presentation
+    /// together. Diagnostic rows sort by captured description independently of
+    /// backend order. Repainting reuses the text while widget identity
+    /// continues to use native handles.
+    fn update(&mut self) {
+        self.engine.update();
+        self.last_update_completed = Instant::now();
+        self.window_diagnostics.clear();
+        if let Ok(view) = self.engine.view() {
+            self.window_diagnostics.extend(
+                view.errors.into_iter().map(|(handle, error)| {
+                    WindowDiagnostic {
+                        handle,
+                        description: format_smolstr!("{handle}"),
+                        message: format_smolstr!("{error:#}"),
+                    }
+                }));
+            self.window_diagnostics
+                .sort_by(|a, b| a.description.cmp(&b.description));
+        }
+    }
+
     /// Derives a borrowed view for this paint and emits actions without native
     /// effects. Enumeration failure replaces all previous content; per-window
     /// failures coexist with usable groups. Both diagnostic states remain
@@ -216,9 +223,18 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 Self::group_ui(ui, group, action_callback);
             });
         }
+
         if view.groups.is_empty() && view.errors.is_empty() {
             ui.weak("- nothing here -");
         }
+
+        self.diagnostics_ui(ui, &view);
+    }
+
+    fn diagnostics_ui(
+        &self,
+        ui: &mut Ui,
+        view: &EngineView<'_, <P as Platform>::Window>) {
         if !self.window_diagnostics.is_empty() {
             if !view.groups.is_empty() {
                 ui.separator();
@@ -253,36 +269,46 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         action_callback: &mut F) {
         ui.horizontal(|ui| {
             ui.heading(group.program.description.as_str());
+            ui.weak(format!("({})", group.windows.len()));
             ui.add_space(4.0);
-            ui.monospace(group.rule_name.as_str());
+            ui.label(
+                RichText::new(group.rule_name.as_str())
+                    .monospace()
+                    .weak());
         });
 
         ui.add(
             Label::new(
                 RichText::new(group.program.path.as_str()).weak())
-                .truncate());
-        ui.add_space(4.0);
+                    .truncate());
 
-        if group.actions.center != WindowActionState::Disabled ||
-            group.actions.resize != ResizeState::Disabled {
-            ui.horizontal(|ui| {
-                Self::action_ui(ui, &group.actions, &mut |action| {
-                    for window in &group.windows {
-                        action_callback(window.handle, action);
-                    }
+        let action_callback_cell = RefCell::new(action_callback);
+        CollapsingHeader::custom(
+            ui,
+            0,
+            |ui| {
+                let mut action_callback =
+                    action_callback_cell.borrow_mut();
+                ui.horizontal(|ui| {
+                    Self::action_ui(ui, &group.actions, &mut |action| {
+                        for window in &group.windows {
+                            action_callback(window.handle, action);
+                        }
+                    });
                 });
+            },
+            |ui| {
+                let mut action_callback =
+                    action_callback_cell.borrow_mut();
+                for window in &group.windows {
+                    ui.push_id(window.handle, |ui| {
+                        Self::window_ui(ui, window, &mut |action| {
+                            action_callback(window.handle, action);
+                        });
+                    });
+                }
             });
-            ui.add_space(4.0);
-        }
 
-        for window in &group.windows {
-            ui.push_id(window.handle, |ui| {
-                Self::window_ui(ui, window, &mut |action| {
-                    action_callback(window.handle, action);
-                });
-            });
-            ui.add_space(2.0);
-        }
         ui.add_space(8.0);
     }
 
@@ -314,10 +340,19 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
 
     /// Maps explicit action states to widgets without interpreting authored
     /// rules.
+    ///
+    /// Every control keeps its natural height, `interact_size.y`, which is
+    /// also the row's starting height. egui centers each widget on the row as
+    /// it is when placed and grows rows only downward, so a widget taller
+    /// than its slot would push itself and every later widget off the shared
+    /// center line. Buttons therefore get a minimum width rather than an
+    /// `add_sized` slot.
     fn action_ui<F: FnMut(WindowAction)>(
         ui: &mut Ui,
         actions: &WindowActionAvailability,
         action_callback: &mut F) {
+        ui.style_mut().spacing.item_spacing.x = 4.0;
+
         if actions.center != WindowActionState::Disabled {
             ui.weak("POSITION");
             let icon = if actions.center == WindowActionState::Satisfied {
@@ -330,7 +365,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 |ui| {
                     Button::new("CENTER")
                         .left_text(icon)
-                        .pipe(|button| ui.add_sized((80.0, 16.0), button))
+                        .min_size(Vec2::new(80.0, 0.0))
+                        .pipe(|button| ui.add(button))
                         .clicked()
                         .then(|| action_callback(WindowAction::Center));
                 });
@@ -376,7 +412,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         ui.add_enabled_ui(!target.satisfied, |ui| {
             Button::new(format!("{}x{}", target.size.width, target.size.height))
                 .left_text(icon)
-                .pipe(|button| ui.add_sized((80.0, 16.0), button))
+                .min_size(Vec2::new(80.0, 0.0))
+                .pipe(|button| ui.add(button))
                 .clicked()
                 .then(|| action_callback(WindowAction::Resize(target.size)));
         });
