@@ -7,6 +7,7 @@
 
 use turbozone_core::*;
 use std::collections::{BTreeMap, HashMap};
+use std::iter;
 use smol_str::*;
 
 /// Owns native observations and advances them only through explicit updates.
@@ -54,8 +55,8 @@ impl<P: Platform> Engine<P> for EngineImpl<P> {
     fn view(&self) -> Result<EngineView<'_, P::Window>, &anyhow::Error> {
         self.snapshot.as_ref().map(|snapshot| EngineView {
             groups: group_windows(&self.rules,
-                snapshot.iter().filter_map(|&(_, ref result)| {
-                    result.as_ref().ok()
+                snapshot.iter().filter_map(|&(handle, ref result)| {
+                    result.as_ref().ok().map(|info| (handle, info))
                 })),
             errors: snapshot.iter().filter_map(|&(handle, ref result)| {
                 result.as_ref().err().map(|error| (handle, error))
@@ -134,9 +135,9 @@ fn same_error(
 
 /// Returns the winning rule name for a complete native window snapshot. Higher
 /// priorities replace the winner while equal priorities retain source order.
-pub fn matching_rule_name<'a, H>(
+pub fn matching_rule_name<'a>(
     rules: &'a [Rule],
-    window: &WindowInfo<H>) -> Option<&'a SmolStr> {
+    window: &WindowInfo) -> Option<&'a SmolStr> {
     let mut winner = None;
     for rule in rules {
         if !matches_rule(rule, window) {
@@ -151,7 +152,7 @@ pub fn matching_rule_name<'a, H>(
 
 /// Returns whether every configured filter accepts a complete snapshot.
 /// Failed captures cannot enter this boundary; the rule must be verified first.
-pub fn matches_rule<H>(rule: &Rule, window: &WindowInfo<H>) -> bool {
+pub fn matches_rule(rule: &Rule, window: &WindowInfo) -> bool {
     matches_program(rule, &window.program) && matches_window(rule, window)
 }
 
@@ -167,7 +168,7 @@ fn matches_program(rule: &Rule, program: &ProgramInfo) -> bool {
 }
 
 /// Matches case-sensitive titles and inclusive client-area bounds on both axes.
-fn matches_window<H>(rule: &Rule, window: &WindowInfo<H>) -> bool {
+fn matches_window(rule: &Rule, window: &WindowInfo) -> bool {
     let filters = &rule.window;
     if !filters.title.as_ref().is_none_or(|pattern| {
         pattern.matches(&window.title)
@@ -187,26 +188,27 @@ fn matches_window<H>(rule: &Rule, window: &WindowInfo<H>) -> bool {
 ///
 /// Unmatched windows stay in the caller's snapshot. Each emitted group is
 /// nonempty, retains input order, and uses its first member's program metadata.
-/// Borrowed iterators allow callers to select successes without collecting an
-/// intermediate window list.
-pub fn group_windows<'a, H: 'a>(
+/// Borrowed iterators of handle and observation pairs allow callers to select
+/// successes from a snapshot without collecting an intermediate window list.
+/// Handles pass through unchanged as the targets of each member view.
+pub fn group_windows<'a, H>(
     rules: &'a [Rule],
-    windows: impl IntoIterator<Item = &'a WindowInfo<H>>)
+    windows: impl IntoIterator<Item = (H, &'a WindowInfo)>)
     -> Vec<WindowGroup<'a, H>> {
     let mut matched = BTreeMap::<
         &SmolStr,
-        BTreeMap<SmolStr, (&ProgramInfo, Vec<&WindowInfo<H>>)>>::new();
-    for window in windows {
-        let Some(rule_name) = matching_rule_name(rules, window) else {
+        BTreeMap<SmolStr, (&ProgramInfo, Vec<(H, &WindowInfo)>)>>::new();
+    for (handle, info) in windows {
+        let Some(rule_name) = matching_rule_name(rules, info) else {
             continue;
         };
-        let program_path = window.program.path.to_lowercase_smolstr();
+        let program_path = info.program.path.to_lowercase_smolstr();
         matched.entry(rule_name)
             .or_default()
             .entry(program_path)
-            .or_insert_with(|| (&window.program, Vec::new()))
+            .or_insert_with(|| (&info.program, Vec::new()))
             .1
-            .push(window);
+            .push((handle, info));
     }
 
     let mut groups = Vec::new();
@@ -216,10 +218,15 @@ pub fn group_windows<'a, H: 'a>(
             WindowGroup {
                 rule_name: &rule.name,
                 program,
-                actions: action_availability(rule, &windows),
-                windows: windows.into_iter().map(|info| WindowView {
-                    info,
-                    actions: action_availability(rule, &[info]),
+                actions: action_availability(
+                    rule,
+                    windows.iter().map(|&(_, info)| info)),
+                windows: windows.into_iter().map(|(handle, info)| {
+                    WindowView {
+                        handle,
+                        info,
+                        actions: action_availability(rule, iter::once(info)),
+                    }
                 }).collect(),
             }
         }));
@@ -232,20 +239,22 @@ pub fn group_windows<'a, H: 'a>(
 ///
 /// Group satisfaction requires every member; exact targets never expose a
 /// selector, and ResizeOptions omits out-of-bounds defaults from unverified
-/// rules without changing them.
-fn action_availability<H>(
+/// rules without changing them. The selection is a cloneable iterator so a
+/// group and a single member are evaluated alike without collecting a slice.
+fn action_availability<'a>(
     rule: &Rule,
-    windows: &[&WindowInfo<H>]) -> WindowActionAvailability {
+    mut windows: impl Iterator<Item = &'a WindowInfo> + Clone)
+    -> WindowActionAvailability {
     let center = if !rule.relocate {
         WindowActionState::Disabled
-    } else if windows.iter().all(|window| window.is_centered()) {
+    } else if windows.clone().all(WindowInfo::is_centered) {
         WindowActionState::Satisfied
     } else {
         WindowActionState::Enabled
     };
-    let primary = rule.resize.primary_size().map(|size| ResizeTarget {
+    let primary = rule.resize.primary_size().map(move |size| ResizeTarget {
         size,
-        satisfied: windows.iter().all(|window| {
+        satisfied: windows.all(|window| {
             window.content_rect.size == size
         }),
     });

@@ -4,12 +4,16 @@
 //! controls timing, renders these values, and returns commands against the
 //! identities captured by the view.
 
-use euclid::default::Size2D;
-use smol_str::SmolStr;
 use crate::*;
 
+use euclid::default::Size2D;
+use smol_str::SmolStr;
+
 /// Ordered per-window captures and failures from one platform observation.
-pub type WindowSnapshotCollection<H> = Vec<(H, anyhow::Result<WindowInfo<H>>)>;
+///
+/// The tuple handle is the only identity of each entry, for successes and
+/// failures alike.
+pub type WindowSnapshotCollection<H> = Vec<(H, anyhow::Result<WindowInfo>)>;
 
 /// The narrow application service consumed by presentation, generic on one
 /// platform.
@@ -69,9 +73,13 @@ pub struct WindowGroup<'a, H> {
 
 /// A successful observation paired with derived controls, borrowing original
 /// metadata.
+///
+/// The copied handle is the target presentation uses for row identity and
+/// commands.
 #[derive(Debug)]
 pub struct WindowView<'a, H> {
-    pub info: &'a WindowInfo<H>,
+    pub handle: H,
+    pub info: &'a WindowInfo,
     pub actions: WindowActionAvailability,
 }
 

@@ -1,7 +1,7 @@
 use turbozone_core::util::Cache;
 use turbozone_core::{
     Platform     as PlatformTrait,
-    WindowInfo   as WindowInfoGeneric,
+    WindowInfo,
     WindowAction,
     ProgramInfo,
 };
@@ -29,8 +29,6 @@ use windows::core::Result as PlatformResult;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{HMONITOR, MONITORINFO};
-
-type WindowInfo = WindowInfoGeneric<Handle<HWND>>;
 
 /// Type for caching [`MONITORINFO`] for the lifetime of a snapshot.
 ///
@@ -129,7 +127,7 @@ impl PlatformTrait for Platform {
     #[expect(
         clippy::panic_in_result_fn,
         reason = "\
-            an unknown action is a core/backend contract mismatch,  not an \
+            an unknown action is a core/backend contract mismatch, not an \
             operational failure")]
     fn perform(
         &mut self,
@@ -206,7 +204,6 @@ fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
                     program_path.display())
             })?;
     Ok(WindowInfo {
-        handle: Handle(handle),
         title,
         state,
         monitor_rect: monitor.rcWork.convert(),

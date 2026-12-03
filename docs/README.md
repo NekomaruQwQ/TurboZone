@@ -129,8 +129,9 @@ A pattern string matches exactly. A partial object supports `starts_with`, `ends
 objects, regexes, and globs are not accepted.
 
 Configuration matching compares program paths and names case-insensitively through
-`Pattern::matches_ignore_case()`. It uses the existing Unicode-aware SmolStr lowercase conversion
-on the candidate and needed literals at match time, preserving authored patterns. Titles use
+`Pattern::matches_ignore_case()`. It applies SmolStr's ASCII lowercase conversion to the candidate
+and needed literals at match time, preserving authored patterns. Only ASCII letters fold; non-ASCII
+letters must match exactly. Titles use
 case-sensitive `Pattern::matches()`. Both methods evaluate exact or ANDed partial patterns
 directly, without predicate vectors or function pointers. Entirely empty partials are rejected
 by validation and fail closed if constructed manually. Absent filters remain `None` and need no
@@ -154,17 +155,19 @@ rule/window counts.
 
 ## Window geometry and snapshots
 
-The core crate owns `WindowInfo<H>`, `ProgramInfo`, `WindowState`, and the
+The core crate owns the non-generic `WindowInfo`, `ProgramInfo`, `WindowState`, and the
 generic `Platform` and `Engine<P>` contracts. The Windows crate owns the concrete `Handle<HWND>`. A successful
-`WindowInfo` directly contains its handle, title, visual state, monitor work area, client rectangle,
-and immutable `Rc<ProgramInfo>`. Multiple windows can share one program snapshot.
+`WindowInfo` directly contains its title, visual state, monitor work area, client rectangle,
+and immutable `Rc<ProgramInfo>`. It carries no handle: snapshots and views pair each observation
+with its handle, so a window's identity is stored once. Multiple windows can share one program snapshot.
 Owned UTF-8 text crossing TurboZone boundaries uses `SmolStr`; external string formats and
 persisted bytes remain unchanged.
 
-`Platform::snapshot()` returns `anyhow::Result<Vec<(H, anyhow::Result<WindowInfo<H>>)>>`.
+`Platform::snapshot()` returns `anyhow::Result<Vec<(H, anyhow::Result<WindowInfo>)>>`.
 The vector retains successful and failed captures together in backend enumeration order.
 A hash map would discard that order, and an insertion-ordered map would add a dependency to a
-purely sequential capture flow. Each included handle occurs exactly once; on success, the tuple handle equals `WindowInfo.handle`.
+purely sequential capture flow. Each included handle occurs exactly once, and the tuple handle is
+the entry's only identity for both successes and failures.
 Unmatched successful windows remain in raw state because matching is a derived query.
 
 The outer error invalidates the entire enumeration. An inner error retains the original cause
@@ -240,10 +243,11 @@ Successful window
 ```
 
 `EngineView` contains `Vec<WindowGroup<'_, H>>` and `Vec<(H, &anyhow::Error)>`. Its error entries retain
-the relative enumeration order of failures. `group_windows()` accepts an iterator of borrowed
-windows, including slices, so the engine can select successes without an intermediate window list.
+the relative enumeration order of failures. `group_windows()` accepts an iterator of
+`(H, &WindowInfo)` pairs, so the engine can select successes without an intermediate window list.
 Each group borrows its rule name, first member's ProgramInfo, and member windows through
-`WindowView`. Group and window rows carry derived `ActionAvailability` values. No window,
+`WindowView`, which copies the member's handle beside its borrowed `WindowInfo` for row identity
+and action targets. Group and window rows carry derived `ActionAvailability` values. No window,
 error, or program Rc is cloned. Groups are nonempty, ordered by rule source order and then
 lowercase program path; members preserve enumeration order and representative display casing.
 The query has no native effects, logs, or grouping cache. Calling it once per paint, plus once after each update for diagnostic text,
@@ -341,7 +345,7 @@ private test-access traits or included test modules.
 Committed tests guard stable contracts only; task-specific scaffolding is deleted before commit.
 They cover document rejection and per-rule recovery, private-safe parser diagnostics, the
 resize-form table, mixed-form rejection, inclusive per-axis bounds, rule-name grammar,
-duplicate names, the TOML fixed-array quirk, Unicode-lowercase and field-specific case policy,
+duplicate names, the TOML fixed-array quirk, ASCII-only and field-specific case policy,
 priority ties, grouping identity and order, non-normalizing verification, and schema/runtime
 agreement on dimension limits. The sample `data/config.toml` is parsed and verified by an engine regression test.
 

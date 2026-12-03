@@ -43,11 +43,12 @@ pub enum WindowActionState {
 
 /// A complete immutable native observation used by classification and
 /// rendering.
+///
+/// The observation carries no platform identity. Snapshots and views pair it
+/// with its handle, so each window's identity is stored exactly once and
+/// matching stays independent of the platform.
 #[derive(Debug, Clone)]
-pub struct WindowInfo<H> {
-    /// The native handle identifying the exact enumerated window.
-    pub handle: H,
-
+pub struct WindowInfo {
     /// The title of the window, or an empty string if the window has no title
     /// or the title could not be obtained.
     pub title: SmolStr,
@@ -74,7 +75,7 @@ pub struct WindowInfo<H> {
     pub program: Rc<ProgramInfo>,
 }
 
-impl<H> WindowInfo<H> {
+impl WindowInfo {
     pub fn is_centered(&self) -> bool {
         self.content_rect.center() == self.monitor_rect.center()
     }

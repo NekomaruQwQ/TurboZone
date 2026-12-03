@@ -268,7 +268,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
             ui.horizontal(|ui| {
                 Self::action_ui(ui, &group.actions, &mut |action| {
                     for window in &group.windows {
-                        action_callback(window.info.handle, action);
+                        action_callback(window.handle, action);
                     }
                 });
             });
@@ -276,9 +276,9 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         }
 
         for window in &group.windows {
-            ui.push_id(window.info.handle, |ui| {
+            ui.push_id(window.handle, |ui| {
                 Self::window_ui(ui, window, &mut |action| {
-                    action_callback(window.info.handle, action);
+                    action_callback(window.handle, action);
                 });
             });
             ui.add_space(2.0);

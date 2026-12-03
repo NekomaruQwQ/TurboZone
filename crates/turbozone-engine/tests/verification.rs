@@ -26,7 +26,7 @@ fn parse(source: &str) -> Config {
 fn window(
     program_name: &str,
     program_path: &str,
-    title: &str) -> WindowInfo<()> {
+    title: &str) -> WindowInfo {
     window_with_size(program_name, program_path, title, Size2D::new(640, 480))
 }
 
@@ -35,9 +35,8 @@ fn window_with_size(
     program_name: &str,
     program_path: &str,
     title: &str,
-    size: Size2D<i32>) -> WindowInfo<()> {
+    size: Size2D<i32>) -> WindowInfo {
     WindowInfo {
-        handle: (),
         title: title.into(),
         state: WindowState::Normal,
         monitor_rect: Rect::new(Point2D::zero(), Size2D::new(1920, 1080)),

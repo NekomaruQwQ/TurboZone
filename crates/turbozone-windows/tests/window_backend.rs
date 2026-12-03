@@ -130,15 +130,10 @@ fn handle_display_escapes_control_characters_without_losing_unicode() {
 
 /// Inspect the fixture failure explicitly; unrelated desktop windows may fail
 /// normally.
-fn capture(window: &TestWindow) -> WindowInfo<Handle<HWND>> {
+fn capture(window: &TestWindow) -> WindowInfo {
     let snapshot = Platform::default().snapshot().unwrap();
-    let (handle, result) = snapshot.into_iter()
+    let (_, result) = snapshot.into_iter()
         .find(|&(handle, _)| handle == window.handle())
         .expect("snapshot must retain the fixture window");
-    let captured = result.expect("fixture capture failed");
-    assert_eq!(
-        handle,
-        captured.handle,
-        "successful tuple and window identities agree");
-    captured
+    result.expect("fixture capture failed")
 }

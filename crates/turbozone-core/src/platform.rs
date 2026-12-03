@@ -22,8 +22,7 @@ pub trait Platform {
     /// Captures relevant windows and their failures in backend enumeration
     /// order.
     ///
-    /// Each included handle occurs once and equals to WindowInfo.handle on
-    /// success.
+    /// Each included handle occurs once.
     ///
     /// Excluded windows are omitted; unmatched successes remain for derived
     /// views.
