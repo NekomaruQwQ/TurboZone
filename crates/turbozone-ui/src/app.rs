@@ -3,7 +3,6 @@ use turbozone_core::*;
 use crate::fonts;
 use crate::fonts::*;
 
-use std::cell::RefCell;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -13,6 +12,7 @@ use smol_str::SmolStr;
 use smol_str::format_smolstr;
 
 use eframe::egui::*;
+use eframe::egui::collapsing_header::CollapsingState;
 
 /// Standard client-area sizes, ordered from largest to smallest.
 pub const STANDARD_SIZE: &[(&str, &[[i32; 2]])] = &[
@@ -282,24 +282,21 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 RichText::new(group.program.path.as_str()).weak())
                     .truncate());
 
-        let action_callback_cell = RefCell::new(action_callback);
-        CollapsingHeader::custom(
-            ui,
-            0,
-            |ui| {
-                let mut action_callback =
-                    action_callback_cell.borrow_mut();
-                ui.horizontal(|ui| {
-                    Self::action_ui(ui, &group.actions, &mut |action| {
-                        for window in &group.windows {
-                            action_callback(window.handle, action);
-                        }
-                    });
+        // Header and body run one after the other, so each closure can borrow
+        // the action callback mutably in turn. `CollapsingHeader::custom`
+        // takes both closures at once and would force shared ownership.
+        CollapsingState::load_with_default_open(
+            ui.ctx(),
+            ui.make_persistent_id(0),
+            false)
+            .show_header(ui, |ui| {
+                Self::action_ui(ui, &group.actions, &mut |action| {
+                    for window in &group.windows {
+                        action_callback(window.handle, action);
+                    }
                 });
-            },
-            |ui| {
-                let mut action_callback =
-                    action_callback_cell.borrow_mut();
+            })
+            .body(|ui| {
                 for window in &group.windows {
                     ui.push_id(window.handle, |ui| {
                         Self::window_ui(ui, window, &mut |action| {
