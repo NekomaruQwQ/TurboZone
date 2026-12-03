@@ -56,6 +56,12 @@ const UPDATE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 3);
 // Icons come from the bundled Nerd Font; the cross is ordinary typography.
 const ICON_CROSS: char = '\u{00d7}';
 
+/// Formats a physical client size identically in window rows, resize buttons,
+/// and the size menu, so one size always reads the same.
+fn size_label(size: Size2D<i32>) -> String {
+    format!("{}{ICON_CROSS}{}", size.width, size.height)
+}
+
 /// TurboZone application state shared by the logic and UI phases.
 ///
 /// The application engine owns native state and queued effects. This layer
@@ -374,10 +380,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 WindowState::Normal => {},
             }
             ui.add(Label::new(window.info.title.as_str()).truncate());
-            ui.weak(format!(
-                "{}x{}",
-                window.info.content_rect.width(),
-                window.info.content_rect.height()))
+            ui.weak(size_label(window.info.content_rect.size))
         });
 
         ui.horizontal(|ui| {
@@ -421,7 +424,9 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
             ui.weak("MOVE DISABLED");
         }
 
-        ui.label("|");
+        // In a horizontal row this is a vertical line filling the row's
+        // height, so it keeps the shared center line described above.
+        ui.separator();
 
         match actions.resize {
             ResizeState::Disabled => { ui.weak("RESIZE DISABLED"); },
@@ -457,7 +462,7 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         let icon =
             if target.satisfied { ICON_CHECK_BOX } else { ICON_EMPTY_BOX };
         ui.add_enabled_ui(!target.satisfied, |ui| {
-            Button::new(format!("{}x{}", target.size.width, target.size.height))
+            Button::new(size_label(target.size))
                 .left_text(icon)
                 .min_size(Vec2::new(80.0, 0.0))
                 .pipe(|button| ui.add(button))
@@ -486,13 +491,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                             RichText::new(format!("-{name}-  ")).weak()));
                     heading_shown = true;
                 }
-                if ui.selectable_label(
-                    selected == Some(size),
-                    format!(
-                        "{}{}{}",
-                        size.width,
-                        ICON_CROSS,
-                        size.height)).clicked() {
+                if ui.selectable_label(selected == Some(size), size_label(size))
+                    .clicked() {
                     selected_size = Some(size);
                     ui.close();
                 }
