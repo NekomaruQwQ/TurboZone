@@ -183,8 +183,12 @@ fn matches_window(rule: &Rule, window: &WindowInfo) -> bool {
     })
 }
 
-/// Borrows complete matches in rule source order and then lowercase
+/// Borrows complete matches in rule source order and then ASCII-lowercase
 /// program-path order.
+///
+/// Program identity folds only ASCII letters, the same case policy rules use
+/// to match programs, so two paths a rule cannot tell apart share a group and
+/// paths it can tell apart never do.
 ///
 /// Unmatched windows stay in the caller's snapshot. Each emitted group is
 /// nonempty, retains input order, and uses its first member's program metadata.
@@ -202,10 +206,10 @@ pub fn group_windows<'a, H>(
         let Some(rule_name) = matching_rule_name(rules, info) else {
             continue;
         };
-        let program_path = info.program.path.to_lowercase_smolstr();
+        let program_key = info.program.path.to_ascii_lowercase_smolstr();
         matched.entry(rule_name)
             .or_default()
-            .entry(program_path)
+            .entry(program_key)
             .or_insert_with(|| (&info.program, Vec::new()))
             .1
             .push((handle, info));

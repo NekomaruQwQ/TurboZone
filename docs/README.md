@@ -41,7 +41,7 @@ retain the fixed-array input contract.
 constructed values, returning only valid rules and logging each dropped one by its index.
 Accepted rules keep their authored text and resize variants. `EngineImpl::new` takes ownership of
 verified `Vec<Rule>` values and exposes name-based rule lookup; direct callers must verify first.
-Program lowercase conversion occurs only in matching.
+Program case folding occurs only in matching and grouping; authored text is never rewritten.
 
 ## Startup and diagnostics
 
@@ -129,13 +129,14 @@ A pattern string matches exactly. A partial object supports `starts_with`, `ends
 objects, regexes, and globs are not accepted.
 
 Configuration matching compares program paths and names case-insensitively through
-`Pattern::matches_ignore_case()`. It applies SmolStr's ASCII lowercase conversion to the candidate
-and needed literals at match time, preserving authored patterns. Only ASCII letters fold; non-ASCII
-letters must match exactly. Titles use
-case-sensitive `Pattern::matches()`. Both methods evaluate exact or ANDed partial patterns
-directly, without predicate vectors or function pointers. Entirely empty partials are rejected
-by validation and fail closed if constructed manually. Absent filters remain `None` and need no
-matching conversion. Matching normalization is independent of platform-backend cache identity.
+`Pattern::matches_ignore_case()`, which compares UTF-8 bytes with ASCII case folding and
+allocates nothing, preserving authored patterns. Only ASCII letters fold; non-ASCII letters must
+match exactly. Titles use case-sensitive `Pattern::matches()`. Both methods share one private
+evaluator for exact or ANDed partial patterns, differing only in their byte-slice equality.
+Entirely empty partials are rejected by validation and fail closed if constructed manually. Absent
+filters remain `None` and need no matching conversion. Grouping folds program paths with the same
+ASCII-only policy (see below). Matching normalization is independent of platform-backend cache
+identity.
 
 `EngineImpl<P>` directly owns one source-order `Vec<Rule>`. Its uncached `view()` query evaluates
 each complete `WindowInfo` against those rules:
@@ -239,7 +240,7 @@ Raw snapshot
 
 Successful window
     no winning rule -> retained in raw snapshot, absent from groups
-    winning rule    -> borrowed member of a (rule, lowercase program path) group
+    winning rule    -> borrowed member of a (rule, ASCII-lowercase program path) group
 ```
 
 `EngineView` contains `Vec<WindowGroup<'_, H>>` and `Vec<(H, &anyhow::Error)>`. Its error entries retain
@@ -249,7 +250,9 @@ Each group borrows its rule name, first member's ProgramInfo, and member windows
 `WindowView`, which copies the member's handle beside its borrowed `WindowInfo` for row identity
 and action targets. Group and window rows carry derived `ActionAvailability` values. No window,
 error, or program Rc is cloned. Groups are nonempty, ordered by rule source order and then
-lowercase program path; members preserve enumeration order and representative display casing.
+ASCII-lowercase program path, matching how rules compare programs, so paths differing only in
+non-ASCII letter case form separate groups. Members preserve enumeration order and
+representative display casing.
 The query has no native effects, logs, or grouping cache. Calling it once per paint, plus once after each update for diagnostic text,
 means grouping at approximately 33 Hz; native capture remains independently paced at 3 Hz.
 

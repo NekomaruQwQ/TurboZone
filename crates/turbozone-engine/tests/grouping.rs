@@ -1,9 +1,10 @@
 //! Guards the grouping identity and order that the UI presents.
 //!
-//! Groups key on the winning rule and the lowercase program path, so
-//! differently cased paths to one executable share a group whose first member
-//! supplies display casing. Group order follows rule source order, independent
-//! of the priority that selected each rule.
+//! Groups key on the winning rule and the ASCII-lowercase program path, so
+//! paths differing only in ASCII case share a group whose first member
+//! supplies display casing, while non-ASCII case differences stay apart just
+//! as program rules see them. Group order follows rule source order,
+//! independent of the priority that selected each rule.
 
 use turbozone_engine::config_parser::parse_config;
 use std::rc::Rc;
@@ -57,6 +58,22 @@ fn grouping_keeps_only_complete_matches_and_uses_case_insensitive_program_identi
     assert_eq!(groups[0].windows.iter().map(|window| window.handle)
         .collect::<Vec<_>>(), [1, 2]);
     assert_eq!(groups[1].program.path, "C:/Other/Tool.exe");
+}
+
+/// Program identity uses the same ASCII-only folding as program rules: a
+/// Unicode-aware fold would merge paths that a rule can tell apart.
+#[test]
+fn paths_differing_only_in_non_ascii_case_form_separate_groups() {
+    let rules = parse_config(r#"
+        [[rules]]
+        name = "tool"
+    "#).unwrap().rules;
+    let windows = [
+        window(1, "C:/\u{c4}pps/Tool.exe", "Tool one"),
+        window(2, "C:/\u{e4}pps/Tool.exe", "Tool two"),
+    ];
+    let groups = group_windows(&rules, borrowed(&windows));
+    assert_eq!(groups.len(), 2);
 }
 
 #[test]

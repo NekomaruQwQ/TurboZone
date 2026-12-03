@@ -3,7 +3,6 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use smol_str::SmolStr;
-use smol_str::StrExt as _;
 
 /// Largest physical-pixel dimension accepted from serialized configuration.
 ///
@@ -313,63 +312,52 @@ impl Pattern {
     /// patterns fail closed even when a caller constructs one without config
     /// verification.
     pub fn matches(&self, input: &str) -> bool {
-        match *self {
-            Self::Exact(ref pattern) => input == pattern,
-            Self::Partial {
-                ref starts_with,
-                ref ends_with,
-                ref contains,
-            } => {
-                !(
-                    starts_with.is_empty() &&
-                    ends_with.is_empty() &&
-                    contains.is_empty())
-                    && (starts_with.is_empty() ||
-                        input.starts_with(starts_with.as_str()))
-                    && (ends_with.is_empty() ||
-                        input.ends_with(ends_with.as_str()))
-                    && (contains.is_empty() ||
-                        input.contains(contains.as_str()))
-            }
-        }
+        self.matches_with(input, |candidate, literal| candidate == literal)
     }
 
-    /// Matches using ASCII lowercase conversion on both sides.
-    ///
-    /// Convert input once per call and literals only when their predicate is
-    /// needed.
+    /// Matches with ASCII case folding on both sides, without allocating.
     ///
     /// Only ASCII letters fold; every other character, including non-ASCII
     /// letters, must match exactly. Configured text is never mutated.
     pub fn matches_ignore_case(&self, input: &str) -> bool {
-        let input = input.to_ascii_lowercase_smolstr();
+        self.matches_with(input, <[u8]>::eq_ignore_ascii_case)
+    }
+
+    /// Evaluates an exact or ANDed partial pattern on UTF-8 bytes, comparing
+    /// equal-length slices with `eq`, so both case policies share one
+    /// definition of matching.
+    ///
+    /// Byte comparison is equivalent to character comparison for both
+    /// policies: a valid UTF-8 literal can only match at character
+    /// boundaries, and ASCII folding never relates an ASCII byte to a
+    /// multibyte character's bytes.
+    fn matches_with(
+        &self,
+        input: &str,
+        eq: impl Fn(&[u8], &[u8]) -> bool) -> bool {
+        let input = input.as_bytes();
         match *self {
-            Self::Exact(ref pattern) =>
-                input == pattern.to_ascii_lowercase_smolstr(),
+            Self::Exact(ref pattern) => eq(input, pattern.as_bytes()),
             Self::Partial {
                 ref starts_with,
                 ref ends_with,
                 ref contains,
             } => {
-                !(
-                    starts_with.is_empty() &&
-                    ends_with.is_empty() &&
-                    contains.is_empty())
-                    && (starts_with.is_empty() ||
-                        input.starts_with(
-                            starts_with
-                                .to_ascii_lowercase_smolstr()
-                                .as_str()))
-                    && (ends_with.is_empty() ||
-                        input.ends_with(
-                            ends_with
-                                .to_ascii_lowercase_smolstr()
-                                .as_str()))
-                    && (contains.is_empty() ||
-                        input.contains(
-                            contains
-                                .to_ascii_lowercase_smolstr()
-                                .as_str()))
+                let prefix = starts_with.as_bytes();
+                let suffix = ends_with.as_bytes();
+                let infix = contains.as_bytes();
+                !(prefix.is_empty() && suffix.is_empty() && infix.is_empty())
+                    && (prefix.is_empty() ||
+                        input.get(..prefix.len())
+                            .is_some_and(|head| eq(head, prefix)))
+                    && (suffix.is_empty() ||
+                        input.len().checked_sub(suffix.len())
+                            .is_some_and(|start| eq(&input[start..], suffix)))
+                    // `windows` panics on a zero width, which the emptiness
+                    // check above rules out.
+                    && (infix.is_empty() ||
+                        input.windows(infix.len())
+                            .any(|window| eq(window, infix)))
             }
         }
     }
