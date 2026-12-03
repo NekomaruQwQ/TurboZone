@@ -256,9 +256,10 @@ means grouping at approximately 33 Hz; native capture remains independently pace
 Windows from the same program matching the same rule share a group. Different paths or winning
 rules form separate groups. Each group shows its program description, member count, and rule name,
 then its program path, then one group action row. Clicking the title block or the arrow in that
-row's gutter reveals the member rows; the arrow highlights while the title is hovered, and its
-gutter is the member rows' indent, so group and member actions align. A member row shows the window's captured title, visual-state marker, and current size above that
-window's own actions. Groups start collapsed; open state is keyed by rule name and program path,
+row's gutter reveals the member rows. While the title is hovered, its text and the arrow both take
+the theme's hovered text color. The arrow's gutter is the member rows' indent, so group and member
+actions align. A member row shows the window's captured title, visual-state marker, and current
+size above that window's own actions. Groups start collapsed; open state is keyed by rule name and program path,
 so it survives membership and order changes, and lasts only for the session because eframe
 persistence is disabled. Actionless matches still appear as intentional groups: group and member
 action rows both show `MOVE DISABLED` and `RESIZE DISABLED` labels in place of controls.

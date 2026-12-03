@@ -265,9 +265,10 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
     /// target order.
     ///
     /// The group's member rows sit behind a disclosure with two handles: the
-    /// title block, and the arrow in the group action row's gutter. The arrow
-    /// lights up while the title is hovered, which ties it to its group
-    /// without spending a line on a separate header or indenting the title.
+    /// title block, and the arrow in the group action row's gutter. While the
+    /// title is hovered, its text and the arrow both take the theme's hovered
+    /// text color, which ties the arrow to its group without spending a line
+    /// on a separate header or indenting the title.
     /// The arrow's gutter is the body's indent, so group and window actions
     /// start at the same offset. egui's `CollapsingHeader` lets only its own
     /// arrow toggle, so this composes `CollapsingState` directly.
@@ -284,6 +285,16 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         // hovered and the truncated path keeps its full-text tooltip.
         let title = ui
             .scope_builder(UiBuilder::new().sense(Sense::click()), |ui| {
+                // Every title label derives its color from the base text
+                // color, weak ones at reduced opacity, so replacing it here
+                // lightens the whole block and keeps its hierarchy. The
+                // change stays in this scope's own copy of the style.
+                if ui.response().hovered() {
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    widgets.noninteractive.fg_stroke.color =
+                        widgets.hovered.fg_stroke.color;
+                }
+
                 ui.horizontal(|ui| {
                     ui.heading(group.program.description.as_str());
                     ui.weak(format!("({})", group.windows.len()));
