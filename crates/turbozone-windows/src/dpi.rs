@@ -9,5 +9,8 @@ use windows::Win32::UI::HiDpi::*;
 /// to take effect.**
 pub fn set_dpi_awareness_per_monitor_v2() -> Result<()> {
     // SAFETY: Called once at startup, before any window/geometry API usage.
-    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }
+    unsafe {
+        SetProcessDpiAwarenessContext(
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+    }
 }

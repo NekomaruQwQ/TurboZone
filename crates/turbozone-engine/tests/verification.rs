@@ -1,10 +1,12 @@
-//! Guards acceptance and rule selection for the user-authored configuration format.
+//! Guards acceptance and rule selection for the user-authored configuration
+//! format.
 //!
-//! The parser rejects a whole document only for invalid TOML or top-level structure and
-//! otherwise skips each invalid rule independently. Retained cases cover edges a
-//! reimplementation could plausibly miss: name grammar boundaries, duplicate claims by skipped
-//! rules, inclusive per-axis bounds in verification, selection, and selector queries, mixed
-//! resize forms, the TOML fixed-array quirk, field-specific case policy, and priority ties.
+//! The parser rejects a whole document only for invalid TOML or top-level
+//! structure and otherwise skips each invalid rule independently. Retained
+//! cases cover edges a reimplementation could plausibly miss: name grammar
+//! boundaries, duplicate claims by skipped rules, inclusive per-axis bounds in
+//! verification, selection, and selector queries, mixed resize forms, the TOML
+//! fixed-array quirk, field-specific case policy, and priority ties.
 
 use turbozone_engine::*;
 use std::rc::Rc;
@@ -14,13 +16,17 @@ use smol_str::SmolStr;
 use turbozone_core::*;
 use turbozone_engine::config_parser::*;
 
-/// Deserializes fixtures that exercise semantic verification separately from document parsing.
+/// Deserializes fixtures that exercise semantic verification separately from
+/// document parsing.
 fn parse(source: &str) -> Config {
     toml::from_str(source).expect("test configuration must deserialize")
 }
 
 /// Builds the complete aggregate snapshot consumed by engine matching.
-fn window(program_name: &str, program_path: &str, title: &str) -> WindowInfo<()> {
+fn window(
+    program_name: &str,
+    program_path: &str,
+    title: &str) -> WindowInfo<()> {
     window_with_size(program_name, program_path, title, Size2D::new(640, 480))
 }
 
@@ -75,7 +81,9 @@ fn duplicate_rule_names_keep_the_first_valid_declaration() {
         name = "same"
         priority = 2
     "#).unwrap();
-    assert_eq!(config.rules.iter().map(|rule| rule.priority).collect::<Vec<_>>(), [1]);
+    assert_eq!(
+        config.rules.iter().map(|rule| rule.priority).collect::<Vec<_>>(),
+        [1]);
 
     // A skipped declaration never claims its name for later rules.
     let config = parse_config(
@@ -89,7 +97,9 @@ fn duplicate_rule_names_keep_the_first_valid_declaration() {
         name = "same"
         priority = 2
     "#).unwrap();
-    assert_eq!(config.rules.iter().map(|rule| rule.priority).collect::<Vec<_>>(), [2]);
+    assert_eq!(
+        config.rules.iter().map(|rule| rule.priority).collect::<Vec<_>>(),
+        [2]);
 }
 
 /// Each axis of each bound is checked separately; both bounds are inclusive.
@@ -109,12 +119,14 @@ fn out_of_bounds_default_rejects_its_rule() {
 
     let rules = validate(&parse(
         "[[rules]]\nname = 'app'\n\
-         resize = { default = [1440, 900], min = [1440, 900], max = [1440, 900] }"))
+         resize = { default = [1440, 900], min = [1440, 900], \
+         max = [1440, 900] }"))
         .expect("a default on both inclusive bounds must validate");
     assert_eq!(rules[0].resize.primary_size(), Some(Size2D::new(1440, 900)));
 }
 
-/// Selector bounds apply independently to both axes and include their endpoints.
+/// Selector bounds apply independently to both axes and include their
+/// endpoints.
 #[test]
 fn selector_limits_check_both_axes_and_reject_nonpositive_sizes() {
     let rules = validate(&parse(
@@ -223,7 +235,11 @@ fn size_bounds_are_inclusive() {
     assert_eq!(
         matching_rule_name(
             &rules,
-            &window_with_size("app.exe", "c:/app.exe", "App", Size2D::new(640, 480)))
+            &window_with_size(
+                "app.exe",
+                "c:/app.exe",
+                "App",
+                Size2D::new(640, 480)))
             .map(SmolStr::as_str),
         Some("bounded")
     );
@@ -232,15 +248,20 @@ fn size_bounds_are_inclusive() {
         assert_eq!(
             matching_rule_name(
                 &rules,
-                &window_with_size("app.exe", "c:/app.exe", "App", Size2D::from(size))),
+                &window_with_size(
+                    "app.exe",
+                    "c:/app.exe",
+                    "App",
+                    Size2D::from(size))),
             None,
             "size {size:?} must fail one of the bounds"
         );
     }
 }
 
-/// The checked-in sample is the user-facing reference config, so every rule in it
-/// must survive the same per-rule recovery that would otherwise skip it silently.
+/// The checked-in sample is the user-facing reference config, so every rule in
+/// it must survive the same per-rule recovery that would otherwise skip it
+/// silently.
 #[test]
 fn sample_config_validates() {
     let config = parse_config(include_str!("../../../data/config.toml"))
@@ -251,8 +272,9 @@ fn sample_config_validates() {
         "every sample rule must validate");
 }
 
-/// Exact targets and selector fields stay mutually exclusive inside the untagged union,
-/// which must also reject unknown fields and oversized pairs instead of ignoring them.
+/// Exact targets and selector fields stay mutually exclusive inside the
+/// untagged union, which must also reject unknown fields and oversized pairs
+/// instead of ignoring them.
 #[test]
 fn resize_rejects_mixed_variants_unknown_fields_and_oversized_arrays() {
     for resize in [
@@ -312,7 +334,9 @@ name = '.invalid'",
         "[[rules]]
 name = 'INVALID'",
     ] {
-        assert!(parse_config(source).is_some_and(|config| config.rules.is_empty()), "{source}");
+        assert!(
+            parse_config(source).is_some_and(|config| config.rules.is_empty()),
+            "{source}");
     }
 }
 
@@ -338,8 +362,9 @@ fn parser_checks_each_partial_program_component_without_folding_titles() {
         &window("tool.exe", "c:/apps/tool.exe", "tool - Ready")));
 }
 
-/// The streaming TOML deserializer accepts trailing elements in fixed-size arrays, so the
-/// parser converts each rule from its value tree; an oversized pair must drop only its rule.
+/// The streaming TOML deserializer accepts trailing elements in fixed-size
+/// arrays, so the parser converts each rule from its value tree; an oversized
+/// pair must drop only its rule.
 #[test]
 fn parser_skips_only_the_rule_with_an_oversized_array() {
     for field in [
@@ -367,9 +392,11 @@ fn names(config: &Config) -> Vec<&str> {
 }
 
 /// Exercises semantic validation through the same public parser as startup.
-/// Returns `None` when any rule is skipped, so single-rule fixtures read as accept or reject.
+/// Returns `None` when any rule is skipped, so single-rule fixtures read as
+/// accept or reject.
 fn validate(config: &Config) -> Option<Vec<Rule>> {
-    let source = toml::to_string(&config).expect("typed test config must serialize");
+    let source = toml::to_string(&config)
+        .expect("typed test config must serialize");
     let rules = parse_config(&source)?.rules;
     (rules.len() == config.rules.len()).then_some(rules)
 }

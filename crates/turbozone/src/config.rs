@@ -13,8 +13,9 @@ use anyhow::{Context as _, Result};
 use smol_str::{SmolStr, format_smolstr};
 use turbozone_core::Rule;
 
-const CONFIG_SCHEMA_URL: &str =
-    "https://raw.githubusercontent.com/NekomaruQwQ/TurboZone/refs/heads/main/data/config.schema.json";
+const CONFIG_SCHEMA_URL: &str = concat!(
+    "https://raw.githubusercontent.com/NekomaruQwQ/TurboZone",
+    "/refs/heads/main/data/config.schema.json");
 
 /// Creates a missing config at the selected path and loads its valid rules.
 ///
@@ -24,20 +25,26 @@ const CONFIG_SCHEMA_URL: &str =
 /// file. Parent directories must exist.
 pub fn load_config(path: &Path) -> Result<Vec<Rule>> {
     anyhow::ensure!(!path.is_empty(), "configuration path must not be empty");
-    anyhow::ensure!(path.file_name().is_some(), "configuration path must name a file");
+    anyhow::ensure!(
+        path.file_name().is_some(),
+        "configuration path must name a file");
     log::info!("config_path: {}", path.display());
 
     let source = read_or_create_config(path)?;
     let config = turbozone_engine::config_parser::parse_config(&source)
-        .with_context(|| format_smolstr!("failed to parse configuration: {}", path.display()))?;
+        .with_context(|| {
+            format_smolstr!("failed to parse configuration: {}", path.display())
+        })?;
     log::info!("loaded {} rules", config.rules.len());
     Ok(config.rules)
 }
 
-/// Reads existing contents or creates only a remote schema directive and blank line.
+/// Reads existing contents or creates only a remote schema directive and blank
+/// line.
 ///
-/// Exclusive creation protects files that appear after the initial read attempt. The
-/// remote directive keeps editor support independent from runtime-generated sibling files.
+/// Exclusive creation protects files that appear after the initial read
+/// attempt. The remote directive keeps editor support independent from
+/// runtime-generated sibling files.
 fn read_or_create_config(path: &Path) -> Result<SmolStr> {
     match fs::read_to_string(path) {
         Ok(source) => return Ok(source.into()),
@@ -48,7 +55,11 @@ fn read_or_create_config(path: &Path) -> Result<SmolStr> {
     }
 
     let source = format_smolstr!("#:schema {CONFIG_SCHEMA_URL}\n\n");
-    let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
+    let mut file = match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             return fs::read_to_string(path)
@@ -60,12 +71,16 @@ fn read_or_create_config(path: &Path) -> Result<SmolStr> {
                 });
         },
         Err(error) => return Err(error).with_context(|| {
-            format_smolstr!("failed to create configuration: {}", path.display())
+            format_smolstr!(
+                "failed to create configuration: {}",
+                path.display())
         }),
     };
     file.write_all(source.as_bytes())
         .with_context(|| {
-            format_smolstr!("failed to write new configuration: {}", path.display())
+            format_smolstr!(
+                "failed to write new configuration: {}",
+                path.display())
         })?;
     log::info!("created empty configuration: {}", path.display());
     Ok(source)

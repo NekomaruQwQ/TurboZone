@@ -22,10 +22,14 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 /// Rules enable centering unless they opt out with `move = false`.
 const fn default_relocate() -> bool { true }
 
-/// Omits `move` from serialized rules when it keeps its default, so a serialized
-/// `false` always survives a round trip.
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes fields by reference")]
-const fn is_default_relocate(value: &bool) -> bool { *value == default_relocate() }
+/// Omits `move` from serialized rules when it keeps its default, so a
+/// serialized `false` always survives a round trip.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes fields by reference")]
+const fn is_default_relocate(value: &bool) -> bool {
+    *value == default_relocate()
+}
 
 /// Complete TurboZone configuration.
 ///
@@ -56,8 +60,9 @@ pub struct Config {
 /// The engine owns verified rules and interprets patterns on demand;
 /// presentation consumes its derived action availability without resolving
 /// authored rules.
-// `Rule` has no `Default` implementation: a rule needs an authored name, and omitted
-// fields take their defaults only through deserialization, where `move` is true.
+// `Rule` has no `Default` implementation: a rule needs an authored name, and
+// omitted fields take their defaults only through deserialization, where
+// `move` is true.
 #[derive(Debug, Clone)]
 #[derive(JsonSchema)]
 #[derive(Deserialize, Serialize)]
@@ -71,7 +76,8 @@ pub struct Rule {
     pub name: SmolStr,
 
     // ---- Filters ----
-    /// Higher priorities win; defaults to zero, with declaration order breaking ties.
+    /// Higher priorities win; defaults to zero, with declaration order
+    /// breaking ties.
     #[serde(default, skip_serializing_if = "is_default")]
     pub priority: i64,
     /// Program filters.
@@ -84,7 +90,9 @@ pub struct Rule {
     // ---- Actions ----
     /// Enables moving the window, currently only through the "center" button;
     /// defaults to true.
-    #[serde(default = "default_relocate", skip_serializing_if = "is_default_relocate")]
+    #[serde(
+        default = "default_relocate",
+        skip_serializing_if = "is_default_relocate")]
     #[serde(rename = "move")]
     pub relocate: bool,
     /// Resize options for the window.
@@ -104,12 +112,16 @@ pub enum ResizeOptions {
     /// Exact target size; disables the selector.
     Exact {
         /// Target client-area `[width, height]` in physical pixels.
-        #[schemars(with = "[i32; 2]", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+        #[schemars(
+            with = "[i32; 2]",
+            inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
         exact: Size2D<i32>,
     },
     /// Shorthand for a selector with only a default and no bounds.
     SelectorDefault(
-        #[schemars(with = "[i32; 2]", inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
+        #[schemars(
+            with = "[i32; 2]",
+            inner(range(min = 1, max = MAX_SIZE_DIMENSION)))]
         Size2D<i32>,
     ),
     /// Selector with an optional default and inclusive bounds; omitted
@@ -271,7 +283,8 @@ pub struct WindowFilter {
 pub enum Pattern {
     /// Matches the exact string.
     Exact(SmolStr),
-    /// Matches all of the specified constraints; at least one must be nonempty.
+    /// Matches all of the specified constraints; at least one must be
+    /// nonempty.
     Partial {
         /// Literal prefix; empty means omitted.
         #[serde(default, skip_serializing_if = "SmolStr::is_empty")]
@@ -286,7 +299,8 @@ pub enum Pattern {
 }
 
 impl Pattern {
-    /// Matches literal text case-sensitively, ANDing every nonempty partial component.
+    /// Matches literal text case-sensitively, ANDing every nonempty partial
+    /// component.
     ///
     /// Empty exact strings can match empty input. Entirely empty partial
     /// patterns fail closed even when a caller constructs one without config

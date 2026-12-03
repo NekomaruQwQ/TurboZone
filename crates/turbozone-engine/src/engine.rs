@@ -1,7 +1,9 @@
-//! Platform-independent orchestration, borrowed classification, and action availability.
+//! Platform-independent orchestration, borrowed classification, and action
+//! availability.
 //!
-//! Updates own raw observations and compare failures. Queries interpret verified rules
-//! without native effects; the UI consumes derived controls instead of reinterpreting rules.
+//! Updates own raw observations and compare failures. Queries interpret
+//! verified rules without native effects; the UI consumes derived controls
+//! instead of reinterpreting rules.
 
 use turbozone_core::*;
 use std::collections::{BTreeMap, HashMap};
@@ -9,8 +11,9 @@ use smol_str::*;
 
 /// Owns native observations and advances them only through explicit updates.
 ///
-/// Actions run before capture so the next observation reflects accepted operations.
-/// Presentation decides when to update; grouping is a pure, uncached borrowed query.
+/// Actions run before capture so the next observation reflects accepted
+/// operations. Presentation decides when to update; grouping is a pure,
+/// uncached borrowed query.
 pub struct EngineImpl<P: Platform> {
     platform: P,
     rules: Vec<Rule>,
@@ -19,8 +22,9 @@ pub struct EngineImpl<P: Platform> {
 }
 
 impl<P: Platform> EngineImpl<P> {
-    /// Creates an engine with no native capture yet and an empty successful snapshot.
-    /// Callers provide rules from [`crate::config_parser::parse_config`] or verify them first.
+    /// Creates an engine with no native capture yet and an empty successful
+    /// snapshot. Callers provide rules from
+    /// [`crate::config_parser::parse_config`] or verify them first.
     pub const fn new(rules: Vec<Rule>, platform: P) -> Self {
         Self {
             platform,
@@ -35,19 +39,24 @@ impl<P: Platform> EngineImpl<P> {
         self.rules.iter().find(|rule| rule.name == name)
     }
 
-    /// Borrows the latest raw observation, preserving enumeration failure explicitly.
-    pub const fn snapshot(&self) -> &anyhow::Result<WindowSnapshotCollection<P::Window>> {
+    /// Borrows the latest raw observation, preserving enumeration failure
+    /// explicitly.
+    pub const fn snapshot(
+        &self) -> &anyhow::Result<WindowSnapshotCollection<P::Window>> {
         &self.snapshot
     }
 }
 
 impl<P: Platform> Engine<P> for EngineImpl<P> {
-    /// Classifies captured successes without native queries, logging, or cached state.
-    /// Enumeration failure propagates instead of masquerading as an empty matched view.
+    /// Classifies captured successes without native queries, logging, or cached
+    /// state. Enumeration failure propagates instead of masquerading as an
+    /// empty matched view.
     fn view(&self) -> Result<EngineView<'_, P::Window>, &anyhow::Error> {
         self.snapshot.as_ref().map(|snapshot| EngineView {
             groups: group_windows(&self.rules,
-                snapshot.iter().filter_map(|&(_, ref result)| result.as_ref().ok())),
+                snapshot.iter().filter_map(|&(_, ref result)| {
+                    result.as_ref().ok()
+                })),
             errors: snapshot.iter().filter_map(|&(handle, ref result)| {
                 result.as_ref().err().map(|error| (handle, error))
             }).collect(),
@@ -55,39 +64,50 @@ impl<P: Platform> Engine<P> for EngineImpl<P> {
     }
 
     /// Defers native operations until the next update in iterator order.
-    fn queue(&mut self, actions: impl IntoIterator<Item = (P::Window, WindowAction)>) {
+    fn queue(
+        &mut self,
+        actions: impl IntoIterator<Item = (P::Window, WindowAction)>) {
         self.pending_actions.extend(actions);
     }
 
-    /// Returns whether user work should trigger an update before the periodic deadline.
+    /// Returns whether user work should trigger an update before the periodic
+    /// deadline.
     fn has_pending_actions(&self) -> bool { !self.pending_actions.is_empty() }
 
-    /// Attempts the complete queued batch, then replaces the raw snapshot on any outcome.
+    /// Attempts the complete queued batch, then replaces the raw snapshot on
+    /// any outcome.
     ///
-    /// Each action failure is logged, while snapshot failures are compared only with the
-    /// preceding observation. An enumeration outage discards per-window dedup history;
-    /// resumed window failures are therefore reported again. No grouping runs here.
+    /// Each action failure is logged, while snapshot failures are compared only
+    /// with the preceding observation. An enumeration outage discards
+    /// per-window dedup history; resumed window failures are therefore reported
+    /// again. No grouping runs here.
     fn update(&mut self) {
         for (handle, action) in self.pending_actions.drain(..) {
             if let Err(error) = self.platform.perform(handle, action) {
-                log::error!("failed to perform action {action:?} on {handle}: {error:#}");
+                log::error!(
+                    "failed to perform action {action:?} on {handle}: \
+                     {error:#}");
             }
         }
 
         let next = self.platform.snapshot();
         match next {
             Ok(ref snapshot) => {
-                // A temporary borrowed index keeps comparison linear when enumeration
-                // order changes. The owned sequence remains the only snapshot state.
-                let previous: HashMap<_, _> = self.snapshot.as_ref().ok().into_iter()
-                    .flatten().filter_map(|&(handle, ref result)| {
+                // A temporary borrowed index keeps comparison linear when
+                // enumeration order changes. The owned sequence remains the
+                // only snapshot state.
+                let previous: HashMap<_, _> = self.snapshot.as_ref().ok()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|&(handle, ref result)| {
                         result.as_ref().err().map(|error| (handle, error))
                     }).collect();
                 for &(handle, ref result) in snapshot {
                     let &Err(ref error) = result else { continue; };
                     let previous_error = previous.get(&handle).copied();
                     if !same_error(previous_error, error) {
-                        log::warn!("failed to snapshot window {handle}: {error:#}");
+                        log::warn!(
+                            "failed to snapshot window {handle}: {error:#}");
                     }
                 }
             },
@@ -101,16 +121,19 @@ impl<P: Platform> Engine<P> for EngineImpl<P> {
     }
 }
 
-/// Compares full contextual chains while leaving the original errors available to callers.
-/// Native descriptions are excluded: a changing title does not make an error new.
-fn same_error(previous: Option<&anyhow::Error>, current: &anyhow::Error) -> bool {
+/// Compares full contextual chains while leaving the original errors available
+/// to callers. Native descriptions are excluded: a changing title does not make
+/// an error new.
+fn same_error(
+    previous: Option<&anyhow::Error>,
+    current: &anyhow::Error) -> bool {
     previous.is_some_and(|previous| {
         format_smolstr!("{previous:#}") == format_smolstr!("{current:#}")
     })
 }
 
-/// Returns the winning rule name for a complete native window snapshot.
-/// Higher priorities replace the winner while equal priorities retain source order.
+/// Returns the winning rule name for a complete native window snapshot. Higher
+/// priorities replace the winner while equal priorities retain source order.
 pub fn matching_rule_name<'a, H>(
     rules: &'a [Rule],
     window: &WindowInfo<H>) -> Option<&'a SmolStr> {
@@ -159,19 +182,24 @@ fn matches_window<H>(rule: &Rule, window: &WindowInfo<H>) -> bool {
     })
 }
 
-/// Borrows complete matches in rule source order and then lowercase program-path order.
+/// Borrows complete matches in rule source order and then lowercase
+/// program-path order.
 ///
-/// Unmatched windows stay in the caller's snapshot. Each emitted group is nonempty,
-/// retains input order, and uses its first member's program metadata. Borrowed iterators
-/// allow callers to select successes without collecting an intermediate window list.
+/// Unmatched windows stay in the caller's snapshot. Each emitted group is
+/// nonempty, retains input order, and uses its first member's program metadata.
+/// Borrowed iterators allow callers to select successes without collecting an
+/// intermediate window list.
 pub fn group_windows<'a, H: 'a>(
     rules: &'a [Rule],
-    windows: impl IntoIterator<Item = &'a WindowInfo<H>>) -> Vec<WindowGroup<'a, H>> {
+    windows: impl IntoIterator<Item = &'a WindowInfo<H>>)
+    -> Vec<WindowGroup<'a, H>> {
     let mut matched = BTreeMap::<
         &SmolStr,
         BTreeMap<SmolStr, (&ProgramInfo, Vec<&WindowInfo<H>>)>>::new();
     for window in windows {
-        let Some(rule_name) = matching_rule_name(rules, window) else { continue; };
+        let Some(rule_name) = matching_rule_name(rules, window) else {
+            continue;
+        };
         let program_path = window.program.path.to_lowercase_smolstr();
         matched.entry(rule_name)
             .or_default()
@@ -184,24 +212,30 @@ pub fn group_windows<'a, H: 'a>(
     let mut groups = Vec::new();
     for rule in rules {
         let Some(programs) = matched.remove(&rule.name) else { continue; };
-        groups.extend(programs.into_values().map(|(program, windows)| WindowGroup {
-            rule_name: &rule.name,
-            program,
-            actions: action_availability(rule, &windows),
-            windows: windows.into_iter().map(|info| WindowView {
-                info,
-                actions: action_availability(rule, &[info]),
-            }).collect(),
+        groups.extend(programs.into_values().map(|(program, windows)| {
+            WindowGroup {
+                rule_name: &rule.name,
+                program,
+                actions: action_availability(rule, &windows),
+                windows: windows.into_iter().map(|info| WindowView {
+                    info,
+                    actions: action_availability(rule, &[info]),
+                }).collect(),
+            }
         }));
     }
     groups
 }
 
-/// Derives controls for a nonempty selection from value semantics and observed geometry.
+/// Derives controls for a nonempty selection from value semantics and observed
+/// geometry.
 ///
-/// Group satisfaction requires every member; exact targets never expose a selector, and
-/// ResizeOptions omits out-of-bounds defaults from unverified rules without changing them.
-fn action_availability<H>(rule: &Rule, windows: &[&WindowInfo<H>]) -> WindowActionAvailability {
+/// Group satisfaction requires every member; exact targets never expose a
+/// selector, and ResizeOptions omits out-of-bounds defaults from unverified
+/// rules without changing them.
+fn action_availability<H>(
+    rule: &Rule,
+    windows: &[&WindowInfo<H>]) -> WindowActionAvailability {
     let center = if !rule.relocate {
         WindowActionState::Disabled
     } else if windows.iter().all(|window| window.is_centered()) {
@@ -211,7 +245,9 @@ fn action_availability<H>(rule: &Rule, windows: &[&WindowInfo<H>]) -> WindowActi
     };
     let primary = rule.resize.primary_size().map(|size| ResizeTarget {
         size,
-        satisfied: windows.iter().all(|window| window.content_rect.size == size),
+        satisfied: windows.iter().all(|window| {
+            window.content_rect.size == size
+        }),
     });
     let resize = if let Some(settings) = rule.resize.selector() {
         ResizeAvailability::Selector { primary, settings }

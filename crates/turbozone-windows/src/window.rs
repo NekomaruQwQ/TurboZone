@@ -11,7 +11,8 @@ use windows::core::{Error, Result};
 use windows::Win32::Foundation::{E_INVALIDARG, HWND, RECT};
 use windows::Win32::Graphics::Gdi::MONITORINFO;
 
-/// Centers the client area without changing size, activation, z-order, or visual state.
+/// Centers the client area without changing size, activation, z-order, or
+/// visual state.
 ///
 /// Returns a native error when geometry cannot be queried or the move fails.
 pub fn center_window(handle: Handle<HWND>) -> Result<()> {
@@ -36,7 +37,8 @@ pub fn center_window(handle: Handle<HWND>) -> Result<()> {
 
 /// Resizes the client area around its center without changing the visual state.
 ///
-/// Returns an error for nonpositive dimensions, unavailable geometry, or failed mutation.
+/// Returns an error for nonpositive dimensions, unavailable geometry, or
+/// failed mutation.
 pub fn resize_window(handle: Handle<HWND>, size: Size2D<i32>) -> Result<()> {
     if size.width <= 0 || size.height <= 0 {
         return Err(Error::new(E_INVALIDARG, "size must be positive"));
@@ -62,8 +64,13 @@ pub fn get_window_state(handle: HWND) -> WindowState {
     }
 }
 
-/// Queries live geometry or derives restored geometry using standard frame offsets.
-pub fn get_content_rect(handle: HWND, state: WindowState, monitor: &MONITORINFO) -> Result<Rect<i32>> {
+/// Queries live geometry or derives restored geometry using standard frame
+/// offsets.
+pub fn get_content_rect(
+    handle: HWND,
+    state: WindowState,
+    monitor: &MONITORINFO)
+ -> Result<Rect<i32>> {
     match state {
         WindowState::Normal => native::get_content_rect(handle),
         WindowState::Maximized | WindowState::Minimized => {
@@ -75,36 +82,46 @@ pub fn get_content_rect(handle: HWND, state: WindowState, monitor: &MONITORINFO)
     }
 }
 
-/// Derives restored client geometry from an outer placement rectangle and standard frame offsets.
+/// Derives restored client geometry from an outer placement rectangle and
+/// standard frame offsets.
 ///
-/// The calculation stays independent from Win32 queries and mutation so restored-geometry policy
-/// can be reused and verified without changing a desktop window. `offset` converts workspace
-/// placement coordinates to screen coordinates when required by the window style.
+/// The calculation stays independent from Win32 queries and mutation so
+/// restored-geometry policy can be reused and verified without changing a
+/// desktop window. `offset` converts workspace placement coordinates to screen
+/// coordinates when required by the window style.
 ///
 /// # Errors
 ///
-/// Returns [`E_INVALIDARG`] when the inferred frame is larger than the restored outer rectangle.
+/// Returns [`E_INVALIDARG`] when the inferred frame is larger than the
+/// restored outer rectangle.
 pub fn get_restored_content_rect(
     outer: RECT,
     frame: RECT,
     offset: Vector2D<i32>) -> Result<Rect<i32>> {
     let size = outer.convert().size - frame.convert().size;
     if size.width < 0 || size.height < 0 {
-        return Err(Error::new(E_INVALIDARG, "Restored frame exceeds the window size"));
+        return Err(Error::new(
+            E_INVALIDARG,
+            "Restored frame exceeds the window size"));
     }
     Ok(Rect::new(
         Point2D::new(outer.left - frame.left, outer.top - frame.top) + offset,
         size))
 }
 
-/// Updates restored placement only, preserving the current show command and flags.
+/// Updates restored placement only, preserving the current show command and
+/// flags.
 fn resize_restored_window(handle: HWND, size: Size2D<i32>) -> Result<()> {
     let mut placement = native::get_window_placement(handle)?;
     let frame = native::get_normal_frame(handle)?;
-    let content = get_restored_content_rect(placement.rcNormalPosition, frame, Vector2D::zero())?;
+    let content = get_restored_content_rect(
+        placement.rcNormalPosition,
+        frame,
+        Vector2D::zero())?;
     let resized = native::resize_rect(content, size)?;
     let outer_size = native::checked_size_sum(size, frame.convert().size)?;
     placement.rcNormalPosition = Rect::new(
-        resized.origin + Vector2D::new(frame.left, frame.top), outer_size).convert();
+        resized.origin + Vector2D::new(frame.left, frame.top),
+        outer_size).convert();
     native::set_window_placement(handle, &placement)
 }

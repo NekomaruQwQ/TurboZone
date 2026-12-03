@@ -48,8 +48,8 @@ pub struct WindowInfo<H> {
     /// The native handle identifying the exact enumerated window.
     pub handle: H,
 
-    /// The title of the window, or an empty string if the window has no title or
-    /// the title could not be obtained.
+    /// The title of the window, or an empty string if the window has no title
+    /// or the title could not be obtained.
     pub title: SmolStr,
 
     /// The current normal, maximized, or minimized state.

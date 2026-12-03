@@ -1,8 +1,8 @@
 //! Guards the literal pattern semantics shared by every configured filter.
 //!
-//! Partial components are ANDed, an entirely empty partial must never match even when built
-//! without verification, and case-insensitive matching uses Unicode lowercase conversion
-//! rather than ASCII-only or full case folding.
+//! Partial components are ANDed, an entirely empty partial must never match
+//! even when built without verification, and case-insensitive matching uses
+//! Unicode lowercase conversion rather than ASCII-only or full case folding.
 
 use turbozone_core::Pattern;
 
@@ -33,8 +33,9 @@ fn manually_constructed_empty_partials_fail_closed() {
     }
 }
 
-/// Short and long literals exercise both SmolStr storage paths. Dotted I expands
-/// when lowercased, while sharp S must not acquire full case-folding semantics.
+/// Short and long literals exercise both SmolStr storage paths. Dotted I
+/// expands when lowercased, while sharp S must not acquire full case-folding
+/// semantics.
 #[test]
 fn insensitive_matching_preserves_unicode_lowercase_semantics() {
     for (literal, input) in [
@@ -54,6 +55,7 @@ fn insensitive_matching_preserves_unicode_lowercase_semantics() {
         ends_with: "\u{7d42}\u{7aef}".into(),
         contains: "\u{130}".into(),
     };
-    assert!(pattern.matches_ignore_case("\u{e4}pp - i\u{307} - \u{7d42}\u{7aef}"));
+    assert!(pattern.matches_ignore_case(
+        "\u{e4}pp - i\u{307} - \u{7d42}\u{7aef}"));
     assert!(!pattern.matches_ignore_case("\u{e4}pp - i - \u{7d42}\u{7aef}"));
 }

@@ -1,8 +1,9 @@
 //! Guards agreement between the editor-facing schema and runtime verification.
 //!
-//! Dimension limits are declared twice: as Schemars range annotations on the config types and
-//! as checks in the engine verifier. Every size field must accept and reject the same values
-//! at both limits on each axis, so editors never approve a config that startup would skip.
+//! Dimension limits are declared twice: as Schemars range annotations on the
+//! config types and as checks in the engine verifier. Every size field must
+//! accept and reject the same values at both limits on each axis, so editors
+//! never approve a config that startup would skip.
 
 use euclid::default::Size2D;
 use turbozone_core::*;
@@ -12,7 +13,8 @@ use schemars::Schema;
 use schemars::generate::SchemaSettings;
 use serde_json::json;
 
-/// Derives the editor-facing schema with the same input-oriented settings as generation.
+/// Derives the editor-facing schema with the same input-oriented settings as
+/// generation.
 fn config_schema() -> Schema {
     SchemaSettings::draft2020_12()
         .for_deserialize()
@@ -20,7 +22,8 @@ fn config_schema() -> Schema {
         .into_root_schema_for::<Config>()
 }
 
-/// Checks every size field's derived array schema against serialization and the real loader.
+/// Checks every size field's derived array schema against serialization and the
+/// real loader.
 #[test]
 fn size_schema_matches_array_serialization_and_runtime_bounds() {
     let schema = config_schema();
@@ -77,7 +80,8 @@ fn size_schema_matches_array_serialization_and_runtime_bounds() {
         );
         assert_eq!(size_schema["maxItems"], size_schema["minItems"]);
 
-        // Exercise each axis at and just outside the limits, using the real loader.
+        // Exercise each axis at and just outside the limits, using the real
+        // loader.
         for (value, valid) in [
             (minimum - 1, false),
             (minimum, true),
@@ -85,8 +89,10 @@ fn size_schema_matches_array_serialization_and_runtime_bounds() {
             (maximum + 1, false),
         ] {
             for size in [[value, 1], [1, value]] {
-                let source = format!("[[rules]]\nname = 'size'\n{field} = {size:?}");
-                let accepted = parse_config(&source).is_some_and(|config| config.rules.len() == 1);
+                let source = format!(
+                    "[[rules]]\nname = 'size'\n{field} = {size:?}");
+                let accepted = parse_config(&source)
+                    .is_some_and(|config| config.rules.len() == 1);
                 assert_eq!(
                     accepted, valid,
                     "{field} = {size:?} must match the schema's limits"

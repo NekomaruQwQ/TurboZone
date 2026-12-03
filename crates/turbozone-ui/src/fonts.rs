@@ -82,7 +82,11 @@ pub fn definitions() -> FontDefinitions {
         }
     }
 
-    let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
+    let proportional =
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default();
     proportional.retain(|name| name != NERD_FONT_NAME && name != CJK_FONT_NAME);
     proportional.splice(0..0, text_fonts());
 

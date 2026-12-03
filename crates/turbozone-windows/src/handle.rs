@@ -25,7 +25,8 @@ impl HandleTrait for HMONITOR {
 pub struct Handle<T: HandleTrait>(pub T);
 
 impl<T: HandleTrait> Handle<T> {
-    /// Returns the native identity for UI keys and diagnostics, without dereferencing it.
+    /// Returns the native identity for UI keys and diagnostics, without
+    /// dereferencing it.
     pub fn value(self) -> usize { self.0.addr() }
 }
 
@@ -36,8 +37,9 @@ impl<T: HandleTrait> Hash for Handle<T> {
 }
 
 impl fmt::Display for Handle<HWND> {
-    /// Reads optional current metadata without changing native identity. Escaping the
-    /// title keeps one diagnostic record intact even when a caption contains newlines.
+    /// Reads optional current metadata without changing native identity.
+    /// Escaping the title keeps one diagnostic record intact even when a
+    /// caption contains newlines.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use crate::native;
 

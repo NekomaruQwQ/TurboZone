@@ -36,7 +36,8 @@ restriction = { level = "warn", priority = -1 }
 
 # I-language cargo
 cargo_common_metadata = "allow"
-multiple_crate_versions = "allow" # can be fixed using `allowed-duplicate-crates`
+# can be fixed using `allowed-duplicate-crates`
+multiple_crate_versions = "allow"
 
 # I-language #pedantic
 doc_markdown = "allow" # allow non-words in docs without requiring backticks
@@ -44,7 +45,7 @@ doc_markdown = "allow" # allow non-words in docs without requiring backticks
 # I-language #restriction
 arbitrary_source_item_ordering = "allow"
 as_conversions = "allow"
-big_endian_bytes = "allow"                 # allows using `to_be_bytes` and `from_be_bytes`
+big_endian_bytes = "allow" # allows using `to_be_bytes` and `from_be_bytes`
 blanket_clippy_restriction_lints = "allow"
 default_numeric_fallback = "allow"
 exhaustive_enums = "allow"
@@ -54,9 +55,10 @@ implicit_return = "allow"
 indexing_slicing = "allow"
 inline_modules = "allow"
 inline_trait_bounds = "allow"
-let_underscore_must_use = "allow"          # allows ignoring results of functions marked `#[must_use]`
+# allows ignoring results of functions marked `#[must_use]`
+let_underscore_must_use = "allow"
 let_underscore_untyped = "allow"
-little_endian_bytes = "allow"              # allows using `to_le_bytes` and `from_le_bytes`
+little_endian_bytes = "allow" # allows using `to_le_bytes` and `from_le_bytes`
 missing_docs_in_private_items = "allow"
 missing_inline_in_public_items = "allow"
 missing_trait_methods = "allow"
@@ -73,7 +75,7 @@ shadow_same = "allow"
 shadow_unrelated = "allow"
 single_call_fn = "allow"
 single_char_lifetime_names = "allow"
-tests_outside_test_module = "allow"       # integration tests live at their crate root
+tests_outside_test_module = "allow" # integration tests live at their crate root
 std_instead_of_alloc = "allow"
 std_instead_of_core = "allow"
 unwrap_used = "allow"

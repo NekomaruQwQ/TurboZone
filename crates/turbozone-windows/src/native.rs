@@ -16,7 +16,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Converts between equivalent Euclid and Win32 geometry representations.
 ///
-/// Implementations preserve the coordinate space; only the representation changes.
+/// Implementations preserve the coordinate space; only the representation
+/// changes.
 pub trait Convert<T> { fn convert(self) -> T; }
 
 impl Convert<RECT> for Rect<i32> {
@@ -56,15 +57,18 @@ pub fn enumerate_windows() -> Result<Vec<HWND>> {
     let mut out = Vec::new();
     let out_ptr = &raw mut out;
 
-    // SAFETY: The callback ABI matches EnumWindows and the pointer remains valid
-    // for the entire synchronous call.
+    // SAFETY: The callback ABI matches EnumWindows and the pointer remains
+    // valid for the entire synchronous call.
     unsafe { EnumWindows(Some(enum_proc), LPARAM(out_ptr as _)) }.map(|()| out)
 }
 
-/// Returns whether a handle represents a visible, unowned, uncloaked app window.
+/// Returns whether a handle represents a visible, unowned, uncloaked app
+/// window.
 pub fn is_app_window(hwnd: HWND) -> bool {
     // SAFETY: These functions only query the supplied handle.
-    unsafe { IsWindowVisible(hwnd) }.as_bool() && !is_owned(hwnd) && !is_cloaked(hwnd)
+    unsafe { IsWindowVisible(hwnd) }.as_bool()
+        && !is_owned(hwnd)
+        && !is_cloaked(hwnd)
 }
 
 /// Returns whether another window owns this handle.
@@ -79,8 +83,8 @@ fn is_owned(hwnd: HWND) -> bool {
 fn is_cloaked(hwnd: HWND) -> bool {
     let mut cloaked = 0u32;
 
-    // SAFETY: The output pointer is aligned and valid, and its byte size matches
-    // the DWMWA_CLOAKED value requested.
+    // SAFETY: The output pointer is aligned and valid, and its byte size
+    // matches the DWMWA_CLOAKED value requested.
     let result = unsafe {
         DwmGetWindowAttribute(
             hwnd,
@@ -119,13 +123,15 @@ fn get_client_rect(hwnd: HWND) -> Result<RECT> {
     Ok(rect)
 }
 
-/// Reads live client geometry in screen coordinates, failing if either query fails.
+/// Reads live client geometry in screen coordinates, failing if either query
+/// fails.
 pub fn get_content_rect(hwnd: HWND) -> Result<Rect<i32>> {
     let rect = get_client_rect(hwnd)?;
     let mut origin = POINT { x: rect.left, y: rect.top };
     // SAFETY: The output point is valid and no pointer is retained.
     if !unsafe { ClientToScreen(hwnd, &raw mut origin) }.as_bool() {
-        // ClientToScreen does not document GetLastError; do not report a stale code.
+        // ClientToScreen does not document GetLastError; do not report a
+        // stale code.
         return Err(Error::new(E_FAIL, "ClientToScreen failed"));
     }
     Ok(Rect::new(
@@ -133,8 +139,9 @@ pub fn get_content_rect(hwnd: HWND) -> Result<Rect<i32>> {
         Size2D::new(rect.right - rect.left, rect.bottom - rect.top)))
 }
 
-/// Reads a lossy UTF-8 window title directly into the snapshot's immutable text representation.
-/// Query failures remain an empty title so enumeration can retain the window's native identity.
+/// Reads a lossy UTF-8 window title directly into the snapshot's immutable
+/// text representation. Query failures remain an empty title so enumeration
+/// can retain the window's native identity.
 pub fn get_window_text(hwnd: HWND) -> SmolStr {
     // SAFETY: GetWindowTextLengthW only queries the supplied handle.
     let buffer_length = unsafe { GetWindowTextLengthW(hwnd) } as usize + 1;
@@ -145,11 +152,15 @@ pub fn get_window_text(hwnd: HWND) -> SmolStr {
     SmolStr::new(OsString::from_wide(&buffer[..length]).to_string_lossy())
 }
 
-/// Reads the owning process ID, returning the native error if the window is gone.
+/// Reads the owning process ID, returning the native error if the window is
+/// gone.
 pub fn get_process_id(hwnd: HWND) -> Result<u32> {
     let mut process_id = 0;
     // SAFETY: The output process ID remains valid for the call.
-    if unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut process_id)) } == 0 {
+    let thread_id = unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&raw mut process_id))
+    };
+    if thread_id == 0 {
         return Err(Error::from_thread());
     }
     Ok(process_id)
@@ -158,14 +169,19 @@ pub fn get_process_id(hwnd: HWND) -> Result<u32> {
 /// Reads a process program path when limited-information access is available.
 /// Returns access or query errors without discarding the native diagnostic.
 pub fn get_program_path(process_id: u32) -> Result<PathBuf> {
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one Win32 handle lifetime")]
     // SAFETY: OpenProcess receives a PID returned by Windows. The query buffer
     // remains valid, and every successfully opened handle is closed.
-    #[expect(clippy::multiple_unsafe_ops_per_block, reason = "one Win32 handle lifetime")]
     unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)?;
+        let handle = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            process_id)?;
 
-        // QueryFullProcessImageNameW supports long paths; this is the documented
-        // maximum Win32 path length including the terminator.
+        // QueryFullProcessImageNameW supports long paths; this is the
+        // documented maximum Win32 path length including the terminator.
         let mut buffer = vec![0u16; 0x8000];
         let mut length = buffer.len() as u32;
         let result = QueryFullProcessImageNameW(
@@ -180,9 +196,11 @@ pub fn get_program_path(process_id: u32) -> Result<PathBuf> {
     }
 }
 
-/// Finds the most-overlapped monitor, falling back to the primary when off-screen.
+/// Finds the most-overlapped monitor, falling back to the primary when
+/// off-screen.
 pub fn get_monitor(hwnd: HWND) -> HMONITOR {
-    // SAFETY: MonitorFromWindow only queries the handle and retains no pointers.
+    // SAFETY: MonitorFromWindow only queries the handle and retains no
+    // pointers.
     unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY) }
 }
 
@@ -221,8 +239,11 @@ pub fn set_window_placement(
 
 /// Queries a style word, distinguishing a valid zero from native failure.
 fn get_window_style(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX) -> Result<u32> {
-    // SAFETY: These calls use only thread-local error state and query the handle.
-    #[expect(clippy::multiple_unsafe_ops_per_block, reason = "one last-error transaction")]
+    #[expect(
+        clippy::multiple_unsafe_ops_per_block,
+        reason = "one last-error transaction")]
+    // SAFETY: These calls use only thread-local error state and query the
+    // handle.
     unsafe {
         SetLastError(ERROR_SUCCESS);
         let value = GetWindowLongW(hwnd, index);
@@ -233,11 +254,15 @@ fn get_window_style(hwnd: HWND, index: WINDOW_LONG_PTR_INDEX) -> Result<u32> {
     }
 }
 
-/// Computes standard restored-frame offsets around a zero-sized client rectangle.
-/// Custom non-client layouts and wrapped menus cannot be inferred from styles.
+/// Computes standard restored-frame offsets around a zero-sized client
+/// rectangle. Custom non-client layouts and wrapped menus cannot be inferred
+/// from styles.
 pub fn get_normal_frame(hwnd: HWND) -> Result<RECT> {
-    let style = WINDOW_STYLE(get_window_style(hwnd, GWL_STYLE)?) & !(WS_MINIMIZE | WS_MAXIMIZE);
-    let extended_style = WINDOW_EX_STYLE(get_window_style(hwnd, GWL_EXSTYLE)?);
+    let style =
+        WINDOW_STYLE(get_window_style(hwnd, GWL_STYLE)?)
+            & !(WS_MINIMIZE | WS_MAXIMIZE);
+    let extended_style =
+        WINDOW_EX_STYLE(get_window_style(hwnd, GWL_EXSTYLE)?);
     // SAFETY: GetMenu only queries the supplied handle.
     let has_menu = unsafe { !GetMenu(hwnd).is_invalid() };
     // SAFETY: GetDpiForWindow only queries the supplied handle.
@@ -248,13 +273,23 @@ pub fn get_normal_frame(hwnd: HWND) -> Result<RECT> {
     let mut rect = RECT::default();
 
     // SAFETY: The output RECT is valid, and styles came from the same window.
-    unsafe { AdjustWindowRectExForDpi(&raw mut rect, style, has_menu, extended_style, dpi) }?;
+    unsafe {
+        AdjustWindowRectExForDpi(
+            &raw mut rect,
+            style,
+            has_menu,
+            extended_style,
+            dpi)
+    }?;
     Ok(rect)
 }
 
-/// Returns the offset from workspace placement coordinates to screen coordinates.
-/// Tool windows already use screen coordinates and need no offset.
-pub fn get_placement_offset(hwnd: HWND, monitor: &MONITORINFO) -> Result<Vector2D<i32>> {
+/// Returns the offset from workspace placement coordinates to screen
+/// coordinates. Tool windows already use screen coordinates and need no
+/// offset.
+pub fn get_placement_offset(
+    hwnd: HWND,
+    monitor: &MONITORINFO) -> Result<Vector2D<i32>> {
     let style = WINDOW_EX_STYLE(get_window_style(hwnd, GWL_EXSTYLE)?);
     Ok(if style.contains(WS_EX_TOOLWINDOW) {
         Vector2D::zero()
@@ -302,39 +337,59 @@ pub fn resize_client(hwnd: HWND, size: Size2D<i32>) -> Result<()> {
     }
 }
 
-/// Adds native frame overhead to a client size without allowing either dimension to wrap.
+/// Adds native frame overhead to a client size without allowing either
+/// dimension to wrap.
 ///
-/// Keeping this calculation separate from window mutation makes the native dimension contract
-/// reusable wherever client and frame geometry must be combined.
+/// Keeping this calculation separate from window mutation makes the native
+/// dimension contract reusable wherever client and frame geometry must be
+/// combined.
 ///
 /// # Errors
 ///
-/// Returns [`E_INVALIDARG`] when addition overflows or produces a nonpositive dimension.
-pub fn checked_size_sum(size: Size2D<i32>, overhead: Size2D<i32>) -> Result<Size2D<i32>> {
+/// Returns [`E_INVALIDARG`] when addition overflows or produces a nonpositive
+/// dimension.
+pub fn checked_size_sum(
+    size: Size2D<i32>,
+    overhead: Size2D<i32>) -> Result<Size2D<i32>> {
     let width = size.width.checked_add(overhead.width);
     let height = size.height.checked_add(overhead.height);
     match (width, height) {
-        (Some(width), Some(height)) if width > 0 && height > 0 => Ok(Size2D::new(width, height)),
-        _ => Err(Error::new(E_INVALIDARG, "Window dimensions exceed the native coordinate range")),
+        (Some(width), Some(height)) if width > 0 && height > 0 =>
+            Ok(Size2D::new(width, height)),
+        _ => Err(Error::new(
+            E_INVALIDARG,
+            "Window dimensions exceed the native coordinate range")),
     }
 }
 
-/// Returns a rectangle with the requested size around the input rectangle's integer center.
+/// Returns a rectangle with the requested size around the input rectangle's
+/// integer center.
 ///
-/// The widened intermediate coordinates preserve the existing center policy without permitting
-/// native-coordinate overflow before the result is narrowed back to `i32`.
+/// The widened intermediate coordinates preserve the existing center policy
+/// without permitting native-coordinate overflow before the result is narrowed
+/// back to `i32`.
 ///
 /// # Errors
 ///
-/// Returns [`E_INVALIDARG`] when either requested dimension is nonpositive or the resulting
-/// rectangle lies outside the native coordinate range.
+/// Returns [`E_INVALIDARG`] when either requested dimension is nonpositive or
+/// the resulting rectangle lies outside the native coordinate range.
 pub fn resize_rect(rect: Rect<i32>, size: Size2D<i32>) -> Result<Rect<i32>> {
-    let x = i64::from(rect.origin.x) + i64::from(rect.size.width / 2) - i64::from(size.width / 2);
-    let y = i64::from(rect.origin.y) + i64::from(rect.size.height / 2) - i64::from(size.height / 2);
+    let x =
+        i64::from(rect.origin.x)
+            + i64::from(rect.size.width / 2)
+            - i64::from(size.width / 2);
+    let y =
+        i64::from(rect.origin.y)
+            + i64::from(rect.size.height / 2)
+            - i64::from(size.height / 2);
     if size.width <= 0 || size.height <= 0
-        || x < i64::from(i32::MIN) || x + i64::from(size.width) > i64::from(i32::MAX)
-        || y < i64::from(i32::MIN) || y + i64::from(size.height) > i64::from(i32::MAX) {
-        return Err(Error::new(E_INVALIDARG, "Client rectangle exceeds the native coordinate range"));
+        || x < i64::from(i32::MIN)
+        || x + i64::from(size.width) > i64::from(i32::MAX)
+        || y < i64::from(i32::MIN)
+        || y + i64::from(size.height) > i64::from(i32::MAX) {
+        return Err(Error::new(
+            E_INVALIDARG,
+            "Client rectangle exceeds the native coordinate range"));
     }
     Ok(Rect::new(Point2D::new(x as i32, y as i32), size))
 }

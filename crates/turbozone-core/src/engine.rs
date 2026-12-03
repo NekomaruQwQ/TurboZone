@@ -18,14 +18,16 @@ pub type WindowSnapshotCollection<H> = Vec<(H, anyhow::Result<WindowInfo<H>>)>;
 /// framework, or native implementation dependency; its generic batch method
 /// is intended for static dispatch.
 pub trait Engine<P: Platform> {
-    /// Derives a borrowed view without native queries, logging, or persistent view state.
-    /// Enumeration failure returns the original borrowed error instead of stale groups.
+    /// Derives a borrowed view without native queries, logging, or persistent
+    /// view state. Enumeration failure returns the original borrowed error
+    /// instead of stale groups.
     fn view(&self) -> Result<EngineView<'_, P::Window>, &anyhow::Error>;
 
     /// Signals that presentation should bypass its ordinary polling delay.
     fn has_pending_actions(&self) -> bool;
 
-    /// Appends commands in iterator order without executing or reselecting their targets.
+    /// Appends commands in iterator order without executing or reselecting
+    /// their targets.
     fn queue(
         &mut self,
         actions: impl IntoIterator<Item = (P::Window, WindowAction)>);
@@ -98,7 +100,8 @@ pub enum ResizeAvailability {
     },
 }
 
-/// A usable primary size and its satisfaction for one window or an entire group.
+/// A usable primary size and its satisfaction for one window or an entire
+/// group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResizeTarget {
     pub size: Size2D<i32>,

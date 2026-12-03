@@ -1,8 +1,9 @@
 //! Guards the grouping identity and order that the UI presents.
 //!
-//! Groups key on the winning rule and the lowercase program path, so differently cased paths
-//! to one executable share a group whose first member supplies display casing. Group order
-//! follows rule source order, independent of the priority that selected each rule.
+//! Groups key on the winning rule and the lowercase program path, so
+//! differently cased paths to one executable share a group whose first member
+//! supplies display casing. Group order follows rule source order, independent
+//! of the priority that selected each rule.
 
 use turbozone_engine::config_parser::parse_config;
 use std::rc::Rc;

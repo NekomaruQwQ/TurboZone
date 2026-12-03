@@ -39,7 +39,9 @@ fn startup_failure(command: &mut Command) -> String {
     while child.try_wait().unwrap().is_none() {
         if Instant::now() >= deadline {
             child.kill().unwrap();
-            panic!("startup did not fail; the child may be showing a dialog or the UI");
+            panic!(
+                "startup did not fail; the child may be showing a dialog \
+                 or the UI");
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -61,14 +63,18 @@ fn overrides_prefer_the_flag_and_resolve_against_the_working_directory() {
             .current_dir(directory.path())
             .env("TURBOZONE_CONFIG", &environment)
             .args(["--config", "flagged.toml"]));
-    assert!(stderr.contains("failed to parse configuration: flagged.toml"), "{stderr}");
+    assert!(
+        stderr.contains("failed to parse configuration: flagged.toml"),
+        "{stderr}");
     assert!(!stderr.contains("environment.toml"), "{stderr}");
 
     let stderr = startup_failure(
         Command::new(EXECUTABLE)
             .current_dir(directory.path())
             .env("TURBOZONE_CONFIG", "environment.toml"));
-    assert!(stderr.contains("failed to parse configuration: environment.toml"), "{stderr}");
+    assert!(
+        stderr.contains("failed to parse configuration: environment.toml"),
+        "{stderr}");
 }
 
 #[test]
@@ -86,6 +92,10 @@ fn refused_dpi_awareness_warns_and_startup_continues() {
             .env("__COMPAT_LAYER", "HighDpiAware")
             .env("RUST_LOG", "warn")
             .args(["--config", "invalid.toml"]));
-    assert!(stderr.contains("failed to set per-monitor DPI awareness"), "{stderr}");
-    assert!(stderr.contains("failed to parse configuration: invalid.toml"), "{stderr}");
+    assert!(
+        stderr.contains("failed to set per-monitor DPI awareness"),
+        "{stderr}");
+    assert!(
+        stderr.contains("failed to parse configuration: invalid.toml"),
+        "{stderr}");
 }

@@ -23,7 +23,8 @@ fn main() {
         .expect("failed to generate schema for turbozone_core::Config");
 }
 
-fn generate_schema_of<T: schemars::JsonSchema>(path: &Path) -> anyhow::Result<()> {
+fn generate_schema_of<T: schemars::JsonSchema>(path: &Path)
+ -> anyhow::Result<()> {
     let schema =
         SchemaSettings::draft2020_12()
             .for_deserialize()

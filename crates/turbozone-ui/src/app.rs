@@ -38,10 +38,12 @@ pub const STANDARD_SIZE: &[(&str, &[[i32; 2]])] = &[
     ]),
 ];
 
-/// Fixed viewport chosen to keep the M0 layout comfortable with current metadata.
+/// Fixed viewport chosen to keep the M0 layout comfortable with current
+/// metadata.
 pub const TURBOZONE_WINDOW_SIZE: [f32; 2] = [450.0, 720.0];
 
-/// Native state changes less often than the UI paints, so snapshots use a separate cadence.
+/// Native state changes less often than the UI paints, so snapshots use a
+/// separate cadence.
 const UPDATE_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 3);
 
 // Icons come from the bundled Nerd Font; the cross is ordinary typography.
@@ -49,8 +51,9 @@ const ICON_CROSS: char = '\u{00d7}';
 
 /// TurboZone application state shared by the logic and UI phases.
 ///
-/// The application engine owns native state and queued effects. This layer owns framework timing
-/// and turns one immutable snapshot into an ordered batch of user-requested actions.
+/// The application engine owns native state and queued effects. This layer
+/// owns framework timing and turns one immutable snapshot into an ordered batch
+/// of user-requested actions.
 pub struct App<E: Engine<P>, P: Platform> {
     engine: E,
     /// Retry pacing belongs to presentation, including failed capture attempts.
@@ -58,8 +61,9 @@ pub struct App<E: Engine<P>, P: Platform> {
     window_diagnostics: Vec<WindowDiagnostic<P::Window>>,
 }
 
-/// Presentation text for one failed window, refreshed only after engine updates.
-/// Native Display may query live metadata, so repainting must reuse the captured text.
+/// Presentation text for one failed window, refreshed only after engine
+/// updates. Native Display may query live metadata, so repainting must reuse
+/// the captured text.
 struct WindowDiagnostic<H> {
     handle: H,
     description: SmolStr,
@@ -101,7 +105,8 @@ impl<E: 'static + Engine<P>, P: 'static + Platform> App<E, P> {
 }
 
 impl<E: Engine<P>, P: Platform> App<E, P> {
-    /// Takes ownership of an application service and performs its initial update.
+    /// Takes ownership of an application service and performs its initial
+    /// update.
     pub fn new(engine: E) -> Self {
         let mut app = Self {
             engine,
@@ -112,29 +117,34 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         app
     }
 
-    /// Uses completion time for both successful captures and failed retry attempts.
-    /// Pending actions bypass the cadence; no clock or timer policy enters the backend.
+    /// Uses completion time for both successful captures and failed retry
+    /// attempts. Pending actions bypass the cadence; no clock or timer policy
+    /// enters the backend.
     fn should_update(&self, now: Instant) -> bool {
         self.engine.has_pending_actions() ||
-        now.saturating_duration_since(self.last_update_completed) >= UPDATE_INTERVAL
+        now.saturating_duration_since(self.last_update_completed)
+            >= UPDATE_INTERVAL
     }
 
-    /// Advances native observations and rebuilds their diagnostic presentation together.
-    /// Diagnostic rows sort by captured description independently of backend order.
-    /// Repainting reuses the text while widget identity continues to use native handles.
+    /// Advances native observations and rebuilds their diagnostic presentation
+    /// together. Diagnostic rows sort by captured description independently of
+    /// backend order. Repainting reuses the text while widget identity
+    /// continues to use native handles.
     fn update(&mut self) {
         self.engine.update();
         self.last_update_completed = Instant::now();
         self.window_diagnostics.clear();
         if let Ok(view) = self.engine.view() {
-            self.window_diagnostics.extend(view.errors.into_iter().map(|(handle, error)| {
-                WindowDiagnostic {
-                    handle,
-                    description: format_smolstr!("{handle}"),
-                    message: format_smolstr!("{error:#}"),
-                }
-            }));
-            self.window_diagnostics.sort_by(|a, b| a.description.cmp(&b.description));
+            self.window_diagnostics.extend(
+                view.errors.into_iter().map(|(handle, error)| {
+                    WindowDiagnostic {
+                        handle,
+                        description: format_smolstr!("{handle}"),
+                        message: format_smolstr!("{error:#}"),
+                    }
+                }));
+            self.window_diagnostics
+                .sort_by(|a, b| a.description.cmp(&b.description));
         }
     }
 
@@ -170,9 +180,10 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         visuals.widgets.open.corner_radius = CORNER_RADIUS;
     }
 
-    /// Derives a borrowed view for this paint and emits actions without native effects.
-    /// Enumeration failure replaces all previous content; per-window failures coexist
-    /// with usable groups. Both diagnostic states remain visible when logs are silent.
+    /// Derives a borrowed view for this paint and emits actions without native
+    /// effects. Enumeration failure replaces all previous content; per-window
+    /// failures coexist with usable groups. Both diagnostic states remain
+    /// visible when logs are silent.
     fn app_ui<F: FnMut(P::Window, WindowAction)>(
         &self,
         ui: &mut Ui,
@@ -180,15 +191,19 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         let view = match self.engine.view() {
             Ok(view) => view,
             Err(error) => {
-                ui.colored_label(ui.visuals().error_fg_color, "Couldn't read windows");
-                ui.add(Label::new(format!("{error:#}")).wrap().selectable(true));
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    "Couldn't read windows");
+                ui.add(
+                    Label::new(format!("{error:#}")).wrap().selectable(true));
                 ui.weak("Retrying automatically.");
                 return;
             },
         };
 
         for group in &view.groups {
-            let group_id = (group.rule_name.as_str(), group.program.path.as_str());
+            let group_id =
+                (group.rule_name.as_str(), group.program.path.as_str());
             ui.push_id(group_id, |ui| {
                 Self::group_ui(ui, group, action_callback);
             });
@@ -201,12 +216,17 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 ui.separator();
             }
             ui.colored_label(ui.visuals().warn_fg_color,
-                format!("Windows with errors ({})", self.window_diagnostics.len()));
+                format!(
+                    "Windows with errors ({})",
+                    self.window_diagnostics.len()));
             for diagnostic in &self.window_diagnostics {
-                // Identity remains stable across title changes and sorting/recovery.
+                // Identity remains stable across title changes and
+                // sorting/recovery.
                 ui.push_id(("window-error", diagnostic.handle), |ui| {
-                    ui.add(Label::new(diagnostic.description.as_str()).wrap().selectable(true));
-                    ui.add(Label::new(RichText::new(diagnostic.message.as_str()).weak())
+                    ui.add(Label::new(diagnostic.description.as_str())
+                        .wrap().selectable(true));
+                    ui.add(Label::new(
+                        RichText::new(diagnostic.message.as_str()).weak())
                         .wrap().selectable(true));
                     ui.add_space(4.0);
                 });
@@ -214,7 +234,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         }
     }
 
-    /// Renders engine-provided group controls and preserves the captured target order.
+    /// Renders engine-provided group controls and preserves the captured target
+    /// order.
     fn group_ui<F: FnMut(P::Window, WindowAction)>(
         ui: &mut Ui,
         group: &WindowGroup<'_, P::Window>,
@@ -225,7 +246,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
             ui.monospace(group.rule_name.as_str());
         });
 
-        ui.add(Label::new(RichText::new(group.program.path.as_str()).weak()).truncate());
+        ui.add(Label::new(RichText::new(group.program.path.as_str()).weak())
+            .truncate());
         ui.add_space(4.0);
 
         if group.actions.center != WindowActionState::Disabled ||
@@ -251,7 +273,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         ui.add_space(8.0);
     }
 
-    /// Observed metadata supplies row text; availability already contains control policy.
+    /// Observed metadata supplies row text; availability already contains
+    /// control policy.
     fn window_ui<F: FnMut(WindowAction)>(
         ui: &mut Ui,
         window: &WindowView<'_, P::Window>,
@@ -265,27 +288,39 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 WindowState::Normal => {},
             }
             ui.add(Label::new(window.info.title.as_str()).truncate());
-            ui.weak(format!("{}x{}", window.info.content_rect.width(), window.info.content_rect.height()))
+            ui.weak(format!(
+                "{}x{}",
+                window.info.content_rect.width(),
+                window.info.content_rect.height()))
         });
 
-        ui.horizontal(|ui| Self::action_ui(ui, &window.actions, action_callback));
+        ui.horizontal(|ui| {
+            Self::action_ui(ui, &window.actions, action_callback);
+        });
     }
 
-    /// Maps explicit action states to widgets without interpreting authored rules.
+    /// Maps explicit action states to widgets without interpreting authored
+    /// rules.
     fn action_ui<F: FnMut(WindowAction)>(
         ui: &mut Ui,
         actions: &WindowActionAvailability,
         action_callback: &mut F) {
         if actions.center != WindowActionState::Disabled {
             ui.weak("POSITION");
-            let icon = if actions.center == WindowActionState::Satisfied { ICON_CHECK_BOX } else { ICON_EMPTY_BOX };
-            ui.add_enabled_ui(actions.center == WindowActionState::Enabled, |ui| {
-                Button::new("CENTER")
-                    .left_text(icon)
-                    .pipe(|button| ui.add_sized((80.0, 16.0), button))
-                    .clicked()
-                    .then(|| action_callback(WindowAction::Center));
-            });
+            let icon = if actions.center == WindowActionState::Satisfied {
+                ICON_CHECK_BOX
+            } else {
+                ICON_EMPTY_BOX
+            };
+            ui.add_enabled_ui(
+                actions.center == WindowActionState::Enabled,
+                |ui| {
+                    Button::new("CENTER")
+                        .left_text(icon)
+                        .pipe(|button| ui.add_sized((80.0, 16.0), button))
+                        .clicked()
+                        .then(|| action_callback(WindowAction::Center));
+                });
         } else {
             ui.weak("MOVE DISABLED");
         }
@@ -317,12 +352,14 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         }
     }
 
-    /// Both exact and selector-primary buttons use the supplied satisfaction state.
+    /// Both exact and selector-primary buttons use the supplied satisfaction
+    /// state.
     fn resize_target_ui<F: FnMut(WindowAction)>(
         ui: &mut Ui,
         target: ResizeTarget,
         action_callback: &mut F) {
-        let icon = if target.satisfied { ICON_CHECK_BOX } else { ICON_EMPTY_BOX };
+        let icon =
+            if target.satisfied { ICON_CHECK_BOX } else { ICON_EMPTY_BOX };
         ui.add_enabled_ui(!target.satisfied, |ui| {
             Button::new(format!("{}x{}", target.size.width, target.size.height))
                 .left_text(icon)
@@ -332,7 +369,8 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         });
     }
 
-    /// Converts selector clicks into values; native work stays outside egui callbacks.
+    /// Converts selector clicks into values; native work stays outside egui
+    /// callbacks.
     fn size_select_ui(
         ui: &mut Ui,
         selected: Option<Size2D<i32>>,
@@ -347,12 +385,17 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
                 if !heading_shown {
                     ui.add_sized(
                         (ui.available_width(), 0.0),
-                        Label::new(RichText::new(format!("-{name}-  ")).weak()));
+                        Label::new(
+                            RichText::new(format!("-{name}-  ")).weak()));
                     heading_shown = true;
                 }
                 if ui.selectable_label(
                     selected == Some(size),
-                    format!("{}{}{}", size.width, ICON_CROSS, size.height)).clicked() {
+                    format!(
+                        "{}{}{}",
+                        size.width,
+                        ICON_CROSS,
+                        size.height)).clicked() {
                     selected_size = Some(size);
                     ui.close();
                 }

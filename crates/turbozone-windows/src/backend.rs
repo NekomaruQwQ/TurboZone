@@ -35,7 +35,8 @@ type WindowInfo = CoreWindowInfo<Handle<HWND>>;
 /// Type for caching [`MONITORINFO`] for the lifetime of a snapshot.
 ///
 /// This cache is not shared across snapshots because:
-/// - Monitor handles may be reused for different monitors between enumerations.
+/// - Monitor handles may be reused for different monitors between
+///   enumerations.
 /// - Monitor work areas may change between enumerations.
 type MonitorCache = Cache<u64, Handle<HMONITOR>, NativeResult<MONITORINFO>>;
 
@@ -46,13 +47,15 @@ type MonitorCache = Cache<u64, Handle<HMONITOR>, NativeResult<MONITORINFO>>;
 type ProcessCache = Cache<u64, u32, NativeResult<Rc<Path>>>;
 
 /// Type for caching program details across snapshots.
-type ProgramCache = Cache<u64, OsString, Result<Rc<ProgramInfo>, &'static str>>;
+type ProgramCache =
+    Cache<u64, OsString, Result<Rc<ProgramInfo>, &'static str>>;
 
 const TICK_BEFORE_EVICT: u64 = 600;
 
 /// Applies native relevance rules even when required capture failed.
-/// Empty titles are excluded independently of capture success. Identifying the shell
-/// requires complete program metadata, so a failed Program Manager capture is retained.
+/// Empty titles are excluded independently of capture success. Identifying the
+/// shell requires complete program metadata, so a failed Program Manager
+/// capture is retained.
 fn include_window(empty_title: bool, window: &Result<WindowInfo>) -> bool {
     !empty_title && !window.as_ref().is_ok_and(|window| {
         window.title == "Program Manager" &&
@@ -62,13 +65,16 @@ fn include_window(empty_title: bool, window: &Result<WindowInfo>) -> bool {
 
 /// Owns query caches and program-path liveness bookkeeping for one snapshot.
 struct SnapshotContext<'a> {
-    /// The current snapshot sequence, incremented before each enumeration attempt.
+    /// The current snapshot sequence, incremented before each enumeration
+    /// attempt.
     seq: u64,
-    /// Temporary cache of [`MONITORINFO`] results for the lifetime of this snapshot.
+    /// Temporary cache of [`MONITORINFO`] results for the lifetime of this
+    /// snapshot.
     monitor_cache: MonitorCache,
     /// Temporary cache of process paths for the lifetime of this snapshot.
     process_cache: ProcessCache,
-    /// Persistent cache of program details, shared with the backend across snapshots.
+    /// Persistent cache of program details, shared with the backend across
+    /// snapshots.
     program_cache: &'a mut ProgramCache,
 }
 
@@ -101,12 +107,14 @@ impl CorePlatform for Platform {
             let title = native::get_window_text(handle);
             let empty_title = title.is_empty();
             let window = capture_window(&mut ctx, handle, title);
-            // Filtering follows capture so ignored windows retain the existing cache
-            // refresh behavior. The optional title stays a backend-local concern.
+            // Filtering follows capture so ignored windows retain the
+            // existing cache refresh behavior. The optional title stays a
+            // backend-local concern.
             if !include_window(empty_title, &window) {
                 continue;
             }
-            // Keep every included outcome in enumeration order, including failures.
+            // Keep every included outcome in enumeration order, including
+            // failures.
             snapshot.push((Handle(handle), window));
         }
 
@@ -116,12 +124,20 @@ impl CorePlatform for Platform {
         Ok(snapshot)
     }
 
-    #[expect(clippy::panic_in_result_fn, reason = "an unknown action is a core/backend contract mismatch, not an operational failure")]
-    fn perform(&mut self, target: Self::Window, action: WindowAction) -> Result<()> {
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "an unknown action is a core/backend contract mismatch, \
+                  not an operational failure")]
+    fn perform(
+        &mut self,
+        target: Self::Window,
+        action: WindowAction) -> Result<()> {
         match action {
             WindowAction::Center =>
                 center_window(target)
-                    .with_context(|| format!("failed to center window {target}")),
+                    .with_context(|| {
+                        format!("failed to center window {target}")
+                    }),
             WindowAction::Resize(size) =>
                 resize_window(target, size)
                     .with_context(|| {
@@ -130,13 +146,15 @@ impl CorePlatform for Platform {
                             size.width,
                             size.height)
                     }),
-            _ => panic!("Windows backend received an unsupported TurboZone action"),
+            _ => panic!(
+                "Windows backend received an unsupported TurboZone action"),
         }
     }
 }
 
 /// Captures complete geometry and program data in required-query order.
-/// Per-snapshot caches share native results; program metadata can outlive this call.
+/// Per-snapshot caches share native results; program metadata can outlive
+/// this call.
 fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
  -> Result<WindowInfo> {
     let state = get_window_state(handle);
@@ -175,7 +193,11 @@ fn capture_window(ctx: &mut SnapshotContext, handle: HWND, title: SmolStr)
                 || snapshot_program(program_path.as_ref()).map(Rc::new))
             .as_ref()
             .map(Rc::clone)
-            .map_err(|error| anyhow!("failed to get program detail of {:?}: {error}", program_path.display()))?;
+            .map_err(|error| {
+                anyhow!(
+                    "failed to get program detail of {:?}: {error}",
+                    program_path.display())
+            })?;
     Ok(WindowInfo {
         handle: Handle(handle),
         title,
