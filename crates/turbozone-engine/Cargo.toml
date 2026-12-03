@@ -12,10 +12,10 @@ turbozone-core = { workspace = true }
 
 anyhow = { workspace = true }
 euclid = { workspace = true }
-toml = "1.2.1"
+toml = { workspace = true }
 log = { workspace = true }
 smol_str = { workspace = true }
 
 [dev-dependencies]
-schemars = "1.2.3"
-serde_json = "1.0"
+schemars = { workspace = true }
+serde_json = { workspace = true }
