@@ -129,11 +129,6 @@ impl Platform for PlatformImpl {
         Ok(snapshot)
     }
 
-    #[expect(
-        clippy::panic_in_result_fn,
-        reason = "\
-            an unknown action is a core/backend contract mismatch, not an \
-            operational failure")]
     fn perform(
         &mut self,
         target: Self::Window,
@@ -152,8 +147,6 @@ impl Platform for PlatformImpl {
                             size.width,
                             size.height)
                     }),
-            _ => panic!(
-                "Windows backend received an unsupported TurboZone action"),
         }
     }
 }

@@ -18,8 +18,11 @@ pub enum WindowState {
 /// Actions describe an operation independently of its target. The engine
 /// queues each operation with a target handle, preserving ordering and
 /// per-target failures.
+///
+/// The enum is deliberately exhaustive: every backend lives in this
+/// workspace, so a new variant fails to compile until each backend handles
+/// it, instead of failing at runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum WindowAction {
     /// Centers the live or restored client area in its current monitor
     /// work area.

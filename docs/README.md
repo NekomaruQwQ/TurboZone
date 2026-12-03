@@ -309,10 +309,11 @@ and normal/maximized/minimized state; restored actions update placement rather t
 the window. Oversized targets that cannot fit native dimensions return errors.
 
 Individual actions capture one handle from the rendered snapshot. Group controls append one
-action per eligible handle. The shared non-exhaustive `WindowAction` currently contains
-`Resize(size)` and `Center`. The engine queues `(handle, action)` pairs and drains them in order
-by calling `Platform::perform(handle, action)`, then refreshes through `Platform::snapshot()`. The backend owns variant
-dispatch and deliberately panics on a future unsupported variant rather than silently doing nothing.
+action per eligible handle. The shared exhaustive `WindowAction` contains `Resize(size)` and
+`Center`. The engine queues `(handle, action)` pairs and drains them in order by calling
+`Platform::perform(handle, action)`, then refreshes through `Platform::snapshot()`. The backend
+owns variant dispatch; because every backend lives in the workspace, adding a variant is a compile
+error until each backend handles it.
 
 The engine starts with an empty successful snapshot and owns no clock state. The App records
 the completion time of every engine update, including failure, and updates immediately at startup,

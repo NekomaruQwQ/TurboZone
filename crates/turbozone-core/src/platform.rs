@@ -36,7 +36,7 @@ pub trait Platform {
     /// Performs one action against live state, retaining contextual native
     /// failures.
     ///
-    /// Implementations must panic for an unsupported future action variant.
+    /// Implementations handle every [`WindowAction`] variant.
     fn perform(&mut self, target: Self::Window, action: WindowAction)
      -> anyhow::Result<()>;
 }
