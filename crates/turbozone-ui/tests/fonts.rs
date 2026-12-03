@@ -10,7 +10,7 @@ use eframe::egui;
 use egui::FontFamily;
 use egui::epaint::text::{Fonts, TextOptions};
 
-use turbozone_ui::fonts::{self, fa};
+use turbozone_ui::fonts::{self, ICON_CHECK_BOX, ICON_EMPTY_BOX, ICON_WINDOW_MAXIMIZE};
 
 /// egui's default main typeface, which the bundled text fonts replace.
 const EGUI_MAIN_FONT_NAME: &str = "Ubuntu-Light";
@@ -44,8 +44,11 @@ fn icons_and_cjk_render_from_the_leading_bundled_fonts() {
     let characters = font.characters();
     let renderer = |c: char| characters.get(&c)?.first();
 
-    for icon in [fa::CHECK_CIRCLE, fa::SQUARE_EMPTY, fa::WINDOW_MAXIMIZE] {
-        assert_eq!(renderer(icon), Some(nerd_font), "icon {icon:?}");
+    // Icons carry their own spacing, which must come from the same font as the glyph.
+    for icon in [ICON_CHECK_BOX, ICON_EMPTY_BOX, ICON_WINDOW_MAXIMIZE] {
+        for c in icon.chars() {
+            assert_eq!(renderer(c), Some(nerd_font), "{c:?} in icon {icon:?}");
+        }
     }
     // U+4E2D is common CJK text that the Latin-only main typeface lacks.
     assert_eq!(renderer('\u{4e2d}'), Some(cjk_font));
