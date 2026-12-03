@@ -39,9 +39,15 @@ pub const STANDARD_SIZE: &[(&str, &[[i32; 2]])] = &[
     ]),
 ];
 
-/// Fixed viewport chosen to keep the M0 layout comfortable with current
-/// metadata.
+/// Initial viewport chosen to keep the M0 layout comfortable with current
+/// metadata. Its width is also the only width: action rows are laid out for
+/// it, so only the height follows the user.
 pub const TURBOZONE_WINDOW_SIZE: [f32; 2] = [450.0, 720.0];
+
+/// Vertical resize limits in logical pixels. The minimum keeps a few groups
+/// visible. The maximum must stay finite because winit converts it to integer
+/// pixels; it exceeds any common work-area height.
+const TURBOZONE_WINDOW_HEIGHT_RANGE: [f32; 2] = [300.0, 4096.0];
 
 /// Native state changes less often than the UI paints, so snapshots use a
 /// separate cadence.
@@ -124,12 +130,16 @@ impl<E: Engine<P>, P: Platform> App<E, P> {
         app
     }
 
+    /// Starts at [`TURBOZONE_WINDOW_SIZE`] and resizes only vertically.
+    /// Maximizing stays disabled because it would also widen the window.
     pub fn viewport() -> ViewportBuilder {
+        let [width, _] = TURBOZONE_WINDOW_SIZE;
+        let [min_height, max_height] = TURBOZONE_WINDOW_HEIGHT_RANGE;
         ViewportBuilder::default()
             .with_inner_size(TURBOZONE_WINDOW_SIZE)
-            .with_min_inner_size(TURBOZONE_WINDOW_SIZE)
-            .with_max_inner_size(TURBOZONE_WINDOW_SIZE)
-            .with_resizable(false)
+            .with_min_inner_size([width, min_height])
+            .with_max_inner_size([width, max_height])
+            .with_resizable(true)
             .with_maximize_button(false)
     }
 
