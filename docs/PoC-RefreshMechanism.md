@@ -1,0 +1,165 @@
+# PoC: Refresh mechanism
+
+> **Status:** delayed, not approved. Review items 1 and 22, merged.
+> Written against change `mtpkkvtn`; re-verify every reference before requesting approval.
+
+## Summary
+
+`App` advances the engine only from `eframe::App::logic`, and eframe calls `logic` only when it
+repaints. Nothing schedules a repaint while the user is idle, so the window list stops refreshing
+until input arrives: windows that open, close, move, or resize elsewhere are not reflected. The
+README still describes 30 Hz painting and grouping at about 33 Hz ("Classification and UI" and
+"Native paths and actions"); neither is true since the fixed 30 FPS repaint was removed.
+
+Polling cost is not the constraint. Measured on the development desktop (2026-12-03, release
+build, 512 top-level HWNDs filtered to 23 app windows), `PlatformImpl::snapshot()` takes about
+0.85 ms warm and 5.4 ms cold, roughly 0.26% of one core at 3 Hz. The open questions are latency and
+whether event-driven refresh is worth its native plumbing.
+
+End state, in two layers:
+
+1. **Visibility-gated polling:** refresh at the existing 3 Hz cadence whenever the window is not
+   minimized, regardless of focus; pause while minimized and refresh before the first frame after
+   restoring. This layer alone fixes the bug.
+2. **Event-triggered refresh:** a WinEvent hook in `turbozone-windows` marks the observation dirty
+   and wakes the UI when windows appear, disappear, move, resize, change state, or change title, so
+   the view follows within a short coalescing interval. Polling remains the fallback for changes
+   WinEvents do not report.
+
+Non-goals: file watching for configuration reload (see [PoC-ConfigReload.md](PoC-ConfigReload.md));
+hiding the console.
+
+## Decisions
+
+### 1. Polling is gated on visibility, not focus
+
+```rust
+fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+    if self.should_update(Instant::now()) { self.update(); }
+    // While minimized, eframe skips UI passes; restoring the window
+    // triggers a repaint, and the overdue update then runs first.
+    if !ctx.input(|i| i.viewport().minimized.unwrap_or(false)) {
+        ctx.request_repaint_after(self.until_next_update());
+    }
+}
+```
+
+`ViewportInfo::minimized` exists in egui 0.37 and egui-winit populates it. For minimized or
+occluded windows eframe runs only `logic`, without a UI pass. Input and pending actions keep
+triggering immediate frames.
+
+Rejected: focus gating. A visible but unfocused TurboZone is its normal state while the user
+arranges other windows. Freezing it there shows closed windows and stale satisfaction marks in
+exchange for about 0.26% of a core.
+
+### 2. The backend detects changes; the engine contract exposes "needs update"
+
+WinEvents are a Win32 mechanism, so the hook lives in `turbozone-windows`, and `App` stays free of
+native code. Illustrative contract:
+
+```rust
+// turbozone-core
+pub trait Platform {
+    // ... snapshot, perform ...
+    /// Whether native state may have changed since the last snapshot.
+    /// Backends without change notification return false and rely on
+    /// polling.
+    fn has_changes(&self) -> bool { false }
+}
+
+pub trait Engine<P: Platform> {
+    /// Replaces `has_pending_actions`: pending actions or a platform
+    /// change notification.
+    fn needs_update(&self) -> bool;
+    // ... view, queue, update ...
+}
+
+// turbozone-windows
+impl PlatformImpl {
+    /// Installs WinEvent hooks on the calling thread, which must pump
+    /// messages; `wake` runs on that thread after each relevant event.
+    pub fn with_change_notification(wake: impl Fn() + 'static) -> Self
+}
+```
+
+```text
+WinEvent from another process
+  -> hook callback on the UI thread, inside winit's message pump
+       sets PlatformImpl's dirty flag, calls wake()
+  -> egui Context::request_repaint()
+  -> App::logic: engine.needs_update() and MIN_EVENT_INTERVAL elapsed
+  -> EngineImpl::update -> PlatformImpl::snapshot clears the flag before enumerating
+```
+
+The composition root already constructs the platform inside eframe's app-creation closure, which
+runs on the UI thread after `cc.egui_ctx` exists, so `wake` is a closure over a clone of that
+`Context`.
+
+App scheduling becomes: update when `needs_update()` and at least `MIN_EVENT_INTERVAL`
+(illustrative: 100 ms) has passed since the last update, with pending actions bypassing the minimum
+as today; otherwise update when the polling interval from decision 1 has elapsed.
+
+Invariant: the snapshot clears the dirty flag before enumeration, not after, so an event that
+arrives during a snapshot schedules another one instead of being lost.
+
+Alternative: the root hands `App` a separate `Rc<Cell<bool>>` dirty signal. It loses because it
+opens a second, untyped channel between backend and UI beside the `Engine` contract.
+
+### 3. Hook scope and callback invariants
+
+1. Hooks use `WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS`, so callbacks arrive on the
+   installing thread while it pumps messages, and events generated by TurboZone's own threads are
+   skipped.
+2. Events: `EVENT_OBJECT_SHOW`, `HIDE`, `DESTROY`, `NAMECHANGE`, `LOCATIONCHANGE`, and
+   `EVENT_SYSTEM_MINIMIZESTART`/`MINIMIZEEND`, filtered to `idObject == OBJID_WINDOW` and
+   `idChild == CHILDID_SELF` (`LOCATIONCHANGE` also fires for carets and cursors). Hook ranges are
+   contiguous event-ID ranges, so this needs one hook for the object events and one for the system
+   events.
+3. `WINEVENTPROC` carries no user data, so the callback reaches its state through a thread-local
+   owned by the hook guard. That is the only hidden global state, and it stays inside the backend
+   module; a second guard on the same thread is rejected.
+4. The callback only sets the flag and calls `wake`. It performs no native queries and never
+   re-enters the engine. Out-of-context callbacks may run whenever the UI thread pumps messages,
+   possibly including native calls made during `EngineImpl::update`, so this invariant is what makes
+   re-entrancy safe.
+5. The guard calls `UnhookWinEvent` on drop, on the installing thread.
+
+### 4. Polling stays as the fallback
+
+WinEvents do not report monitor work-area changes (taskbar moves, display or DPI changes) or
+program metadata changes. Keep the 3 Hz poll from decision 1 initially; slowing it is an open
+question once event coverage has been observed in practice.
+
+## Open questions
+
+1. Ship layer 1 alone first, or both layers together?
+2. The value of `MIN_EVENT_INTERVAL`, and whether polling slows once events work.
+3. Whether winit 0.30.13's pump (`PeekMessageW` dispatch, `MsgWaitForMultipleObjectsEx` waits)
+   delivers out-of-context WinEvents promptly. Verify with a throwaway experiment before approval.
+4. Whether `WINEVENT_SKIPOWNPROCESS` also drops events for other processes' windows moved by
+   TurboZone's own actions. Either outcome is acceptable; it only changes whether an action causes
+   one extra update.
+
+## Execution and validation
+
+1. `turbozone-windows` gains the `Win32_UI_Accessibility` feature (`SetWinEventHook`,
+   `UnhookWinEvent`, `HWINEVENTHOOK`, `WINEVENTPROC`). The event and object constants are under the
+   already-enabled `Win32_UI_WindowsAndMessaging`.
+2. Docs: the README pacing statements, the "four-method `Engine<P>` contract" sentence in "Source
+   layout", and the `UPDATE_INTERVAL` comment.
+3. Release Clippy with warnings denied and the workspace tests.
+4. Manual, on the desktop:
+   1. Visible but unfocused, open or close an app: the list follows within about ⅓ s (layer 1)
+      or about 0.1 s (layer 2).
+   2. Minimize, change other windows, restore: the first frame is already current.
+   3. Drag another window around for several seconds: CPU stays low, because updates coalesce.
+   4. Task Manager shows negligible CPU, both idle-visible and minimized.
+5. Retention candidate: a backend test in which showing and hiding a fixture window invokes `wake`
+   while the test thread pumps messages. It encodes native behavior that cannot be derived from
+   the code.
+
+## Approval requested for
+
+Decision 1 if layer 1 ships alone; otherwise decisions 1 to 4, including the `Platform` and
+`Engine` contract changes, the backend-owned hook and its callback invariants, and the retention
+candidate.
